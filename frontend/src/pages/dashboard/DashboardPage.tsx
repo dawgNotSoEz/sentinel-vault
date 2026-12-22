@@ -1,10 +1,11 @@
+import { VersionHistory } from "../../components/secrets/VersionHistory";
 import { SecretActions } from "../../components/secrets/SecretActions";
 import { useState } from "react";
 import { Plus, ShieldCheck } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { CreateSecretModal } from "../../components/secrets/CreateSecretModal";
-import { useCategories, useSecrets, useVersions } from "../../hooks/useSecrets";
+import { useCategories, useSecrets } from "../../hooks/useSecrets";
 
 import { useAccess } from "../../hooks/useUsers";
 
@@ -70,7 +71,10 @@ function Registry({canCreate}: {canCreate: boolean}) {
             </p>
             {data.items.map(secret => (
               <article key={secret.id} className="p-5 grid gap-3 md:grid-cols-3">
-                <h2 className="font-medium break-all">{secret.name}</h2>
+                <div className="min-w-0">
+                  <h2 className="font-medium break-words">{secret.name}</h2>
+                  <p className="mt-1 text-xs text-slate-400">Version {secret.current_version}</p>
+                </div>
                 <div className="text-sm text-slate-400">
                   <p className="text-indigo-300">{secret.category_id
                     ? categories.data?.find(c => c.id === secret.category_id)?.name ?? "Unknown category"
@@ -78,7 +82,7 @@ function Registry({canCreate}: {canCreate: boolean}) {
                   Created {new Date(secret.created_at).toLocaleDateString()}
                 </div>
                 <div>
-                  <History id={secret.id} />
+                  <VersionHistory id={secret.id} />
                   <SecretActions id={secret.id} name={secret.name} onDelete={() => {
                     if (page > 1 && data.items.length === 1) setPage(page - 1);
                   }} />
@@ -98,26 +102,4 @@ function Registry({canCreate}: {canCreate: boolean}) {
       {canCreate && creating && <CreateSecretModal isOpen onClose={() => setCreating(false)} />}
     </div>
   );
-}
-
-function History({ id }: { id: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-cyan-400">Version history</summary>
-      {open && <VersionList id={id} />}
-    </details>
-  );
-}
-
-function VersionList({ id }: { id: string }) {
-  const versions = useVersions(id);
-  if (versions.isError) return <Button onClick={() => versions.refetch()}>Retry history</Button>;
-  if (!versions.data) return <p>Loading history...</p>;
-  if (!versions.data.length) return <p>No versions recorded.</p>;
-  return <ul className="py-2 space-y-2 text-sm break-words">
-    {versions.data.map(v => <li key={v.id}>
-      v{v.version} · {new Date(v.created_at).toLocaleString()} {v.tags.join(", ")}
-    </li>)}
-  </ul>;
 }

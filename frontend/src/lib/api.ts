@@ -3,7 +3,7 @@ import axios from "axios";
 const demo = import.meta.env.VITE_DEMO === "true";
 
 export const api = axios.create({
-  adapter: demo ? async config => (await import("./demo")).demoAdapter(config) : axios.defaults.adapter,
+  adapter: demo ? async config => (await import("../demo/adapter")).demoAdapter(config) : axios.defaults.adapter,
   baseURL: demo ? undefined : import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000/api/v1" : "/api/v1"),
   withCredentials: !demo,
   headers: {

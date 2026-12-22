@@ -1,6 +1,7 @@
 export interface SecretSummary {
   id: string;
   name: string;
+  current_version: number;
   category_id: string | null;
   tags: string[];
   created_at: string;

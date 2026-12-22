@@ -10,9 +10,10 @@ export function Header() {
         <Shield className="text-cyan-400" /> Sentinel Vault
       </Link>
       {import.meta.env.VITE_DEMO === "true" ? <>
-        <span className="ml-auto text-xs text-amber-300"><span className="hidden sm:inline">Demo · </span>Sample data</span>
+        <span className="ml-auto text-xs text-amber-300"><span className="hidden sm:inline">Public demo · </span>Sample data</span>
         <button className="text-xs text-cyan-300" onClick={() => location.reload()}>Reset<span className="hidden sm:inline"> demo</span></button>
       </> : <>
+      <span className="hidden sm:inline text-xs text-emerald-300">Connected vault</span>
       <Link to="/settings" className="ml-auto truncate text-sm hover:text-cyan-400">{user?.full_name}</Link>
       <button onClick={logout} aria-label="Sign out" title="Sign out" className="p-2 hover:text-rose-400"><LogOut size={20}/></button>
       </>}

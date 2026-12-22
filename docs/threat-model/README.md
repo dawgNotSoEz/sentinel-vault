@@ -1,6 +1,6 @@
 # Threat model
 
-The local stack protects secret values across accounts and stores encrypted versions in PostgreSQL. The API process is trusted with plaintext and the master key. The [static demo](../../frontend/src/lib/demo.ts) has no security boundary between its sample user and browser data.
+The local stack protects secret values across accounts and stores encrypted versions in PostgreSQL. The API process is trusted with plaintext and the master key. The [static demo](../../frontend/src/demo/adapter.ts) has no security boundary between its sample user and browser data.
 
 | Scenario | Current control | Remaining exposure |
 | --- | --- | --- |

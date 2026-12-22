@@ -1,6 +1,6 @@
 # API guide
 
-Use `/api/v1` as the prefix for these routes. Open [Swagger UI](http://localhost:8000/docs) when running FastAPI directly for request bodies, status codes and response schemas. The [browser demo](../../frontend/src/lib/demo.ts) simulates selected requests in memory.
+Use `/api/v1` as the prefix for these routes. Open [Swagger UI](http://localhost:8000/docs) when running FastAPI directly for request bodies, status codes and response schemas. The [browser demo](../../frontend/src/demo/adapter.ts) simulates selected requests in memory.
 
 | Task | Method and path |
 | --- | --- |
