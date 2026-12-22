@@ -1,156 +1,83 @@
 # Sentinel Vault
 
-Sentinel Vault is a production-style secret management platform built like an internal security-team product, not a college CRUD app.
+Sentinel Vault is a work in progress for storing and versioning application secrets. A React dashboard talks to a FastAPI service backed by PostgreSQL. Use dummy values while evaluating it.
 
-It stores application secrets securely using authentication, RBAC, audit trails, and envelope encryption.
+## How it works
 
-## Why This Project Exists
+- Register and sign in with a password. The API hashes passwords with Argon2 and rotates refresh tokens.
+- Create a secret, choose an existing category or create one inline, then search, filter and inspect version history in the dashboard.
+- The API returns metadata for listings and history. Reading a value requires a separate authorized request. The API also supports updates and deletion.
+- The service encrypts secret values with AES-256-GCM. A wrapping key protects the data keys. An administrator can rotate the wrapping key and inspect audit events.
 
-Most portfolio projects show basic CRUD. Sentinel Vault is designed to demonstrate backend engineering, applied cryptography, secure system design, database modeling, API design, and production thinking.
+## Run locally with Docker Compose
 
-## Core Capabilities Planned for v1.0
+From the repository root, copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `MASTER_KEY_HEX` to **three independent values**. Run this command once per value with Python 3, or generate each as 32 random bytes encoded in hexadecimal using a password manager.
 
-- User registration and login
-- JWT access tokens and refresh-token rotation
-- Argon2 password hashing
-- Role-based access control
-- AES-256-GCM secret encryption
-- Envelope encryption with KEK and DEK hierarchy
-- Secret create/read/update/delete with versions
-- Categories, tags, and search
-- Audit logging for security-sensitive events
-- React dashboard for secrets, audit logs, keys, and settings
-- Docker Compose local runtime
-- Unit and integration tests
-- Architecture, API, and threat-model documentation
-
-## Tech Stack
-
-| Area | Technology |
-| --- | --- |
-| Backend | Python 3.13, FastAPI |
-| Database | PostgreSQL, SQLAlchemy, Alembic |
-| Security | Argon2, JWT, AES-256-GCM, `cryptography` |
-| Frontend | React, Tailwind CSS, Axios |
-| Infrastructure | Docker, Docker Compose |
-| Documentation | Markdown, Mermaid, OpenAPI |
-
-## Architecture
-
-```mermaid
-flowchart LR
-    User[User] --> UI[React Dashboard]
-    UI --> API[FastAPI API]
-    API --> Auth[Authentication]
-    API --> RBAC[RBAC]
-    API --> Vault[Secret Engine]
-    Vault --> Crypto[Encryption Service]
-    Crypto --> KMS[Key Management]
-    API --> DB[(PostgreSQL)]
-    API --> Audit[Audit Logs]
+```sh
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-## Documentation
+Keep these values private and stable across restarts. Changing the master key can prevent access to existing data. Changing the password in the file does not update an initialized PostgreSQL volume.
 
-- [System Architecture](docs/architecture/system-architecture.md)
-- [Folder Structure](docs/architecture/folder-structure.md)
-- [Database Schema](docs/architecture/database-schema.md)
-- [Backend Foundation](docs/architecture/backend-foundation.md)
-- [Database Engineering](docs/architecture/database-engineering.md)
-- [Authentication System](docs/architecture/authentication-system.md)
-- [Cryptography](docs/architecture/cryptography.md)
-- [API List](docs/api/api-list.md)
-- [Threat Model](docs/threat-model/README.md)
-
-## Getting Started
-
-### Prerequisites
-- **Python 3.13+**
-- **Docker & Docker Compose** (for running the database and full stack)
-- **Git**
-
-### Running with Docker Compose (Easiest)
-You can spin up the entire backend and PostgreSQL database using Docker Compose:
-
-```bash
-docker-compose up --build -d
-```
-The FastAPI backend will be available at `http://localhost:8000` and the interactive OpenAPI docs at `http://localhost:8000/docs`.
-
-### Local Development Setup
-To run the backend locally for development or to run tests:
-
-1. **Navigate to the backend directory:**
-   ```bash
-   cd backend
-   ```
-
-2. **Create and activate a virtual environment:**
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   ```
-
-3. **Install the package and development dependencies:**
-   ```bash
-   pip install -e .[dev]
-   ```
-
-4. **Start the local PostgreSQL database:**
-   ```bash
-   # (Run this from the project root)
-   docker-compose up -d db
-   ```
-
-5. **Run database migrations:**
-   ```bash
-   alembic upgrade head
-   ```
-
-6. **Run the local development server:**
-   ```bash
-   uvicorn app.main:app --reload
-   ```
-
-### Running Tests and Linters
-To ensure everything is working correctly, you can run the test suite and linter:
-```bash
-# Run tests (runs against an in-memory SQLite database)
-pytest tests/ -v
-
-# Run linting
-ruff check .
+```sh
+docker compose up --build -d
+docker compose ps
 ```
 
-## Project Roadmap
+Open [the dashboard](http://localhost:3000) and [the API health check](http://localhost:3000/api/v1/health). The web container proxies API requests. PostgreSQL and FastAPI stay on the Compose network. Use `docker compose down` to stop the stack and preserve the database volume.
 
-| Phase | Focus | Status |
-| --- | --- | --- |
-| 0 | Planning, architecture, schema, API, threat model | Complete |
-| 1 | Backend foundation | Complete |
-| 2 | Database engineering | Complete |
-| 3 | Authentication | Complete |
-| 4 | Cryptography | Complete |
-| 5 | Key management | Complete |
-| 6 | Secret engine | Complete |
-| 7 | Audit and monitoring | Complete |
-| 8 | RBAC | Complete |
-| 9 | Rate Limiting & Security Hardening | Complete |
-| 10 | Docker and deployment | Complete |
-| 11 | CI/CD & GitHub Actions | Complete |
-| 12 | README Polish & Final Handover | Complete |
+## Run from source
 
-## Interview Story
+Use Python 3.13+, Node.js 22.12+ with npm, and a running PostgreSQL server. Create an empty development database and an account that can create tables in it. Stop the Compose stack first to free port 3000.
 
-Sentinel Vault is built to discuss secure architecture decisions:
+From the repository root, create the backend environment.
 
-- Why envelope encryption is used instead of directly encrypting everything with one key
-- How AES-GCM provides confidentiality and integrity
-- Why refresh tokens are hashed and rotated
-- Why RBAC must be enforced on the backend
-- How audit logging supports incident response
-- How key rotation affects secret versioning
+```sh
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
 
-## Security Warning
+In PowerShell, replace the activation line with `.\.venv\Scripts\Activate.ps1`.
 
-This project is educational and portfolio-oriented. Do not use it to protect real production secrets until it has been independently reviewed, tested, hardened, and deployed with a real key-management strategy.
+Create `backend/.env` with your local database credentials and two independent keys generated as above. Replace the angle-bracket placeholders before running migrations.
+
+```dotenv
+APP_ENV=development
+DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:5432/<database>
+JWT_SECRET_KEY=<random-hex>
+MASTER_KEY_HEX=<different-random-hex>
+FRONTEND_URL=http://localhost:3000
+```
+
+In the same backend terminal, run the migrations and start the API.
+
+```sh
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+In a second terminal from the repository root, start Vite.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Use [localhost:3000](http://localhost:3000) consistently for cookie-based authentication. The native API exposes [interactive endpoint documentation](http://localhost:8000/docs).
+
+## Verification
+
+From `backend/` with the virtual environment active, run `python -m pytest tests` and `python -m ruff check .`. The suite covers authentication, permissions, encryption, key management, secrets and auditing.
+
+The [PostgreSQL workflow](backend/tests/test_postgres_workflow.py) skips unless `VAULT_TEST_POSTGRES` is set to a SQLAlchemy URL for a **disposable** PostgreSQL database with schema creation privileges. It checks two secret versions, denial of unauthorized rotation, administrator rotation, retrieval after rotation, the audit event and isolation between accounts. It creates tables directly, so run Alembic separately to check migrations.
+
+From `frontend/`, run `npm run lint` and `npm run build`. For a manual check, create a test account, save a dummy secret in a new category, filter by that category and open version history. Sign out and verify a second account cannot see the entry.
+
+## Limitations
+
+The API handles plaintext during creation and authorized reads. Treat names, categories and tags as visible metadata. The local setup uses environment-based key storage and HTTP. It does not establish a production deployment or an independent security review. Keep real credentials out of this project.
+
+See the [architecture notes](docs/architecture/system-architecture.md) and [threat model](docs/threat-model/README.md) for design context. Check the running API documentation for current endpoints.

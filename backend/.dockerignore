@@ -6,3 +6,7 @@ __pycache__
 .env
 .git
 .github
+**/.env*
+**/*.db
+**/*.sqlite*
+**/*.egg-info

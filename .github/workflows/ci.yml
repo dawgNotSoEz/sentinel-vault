@@ -92,21 +92,24 @@ jobs:
         run: npm run build
 
   build:
-    name: Build Docker Image
+    name: Verify deployment stack
     runs-on: ubuntu-latest
     needs: [test, frontend-test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 12
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          push: false # Ensure pushing to registry when configured
-          tags: sentinel-vault:latest
+      - name: Start isolated containers
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export JWT_SECRET_KEY=$(openssl rand -hex 32)
+          export MASTER_KEY_HEX=$(openssl rand -hex 32)
+          docker compose up --build --wait --wait-timeout 180
+      - name: Check dashboard and proxied API
+        run: |
+          curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:3000/api/v1/health | jq -e '.status == "ok"'

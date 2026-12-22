@@ -1,8 +1,10 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 Environment = Literal["development", "test", "staging", "production"]
 
@@ -18,6 +20,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     app_name: str = Field(default="Sentinel Vault", validation_alias="APP_NAME")
@@ -28,7 +31,9 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://sentinel:sentinel@localhost:5432/sentinel_vault",
         validation_alias="DATABASE_URL",
     )
-    jwt_secret_key: str = Field(default="change-me-in-development", validation_alias="JWT_SECRET_KEY")
+    jwt_secret_key: str = Field(
+        default="change-me-in-development", validation_alias="JWT_SECRET_KEY"
+    )
     jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
     access_token_ttl_minutes: int = Field(default=15, validation_alias="ACCESS_TOKEN_TTL_MINUTES")
     refresh_token_ttl_days: int = Field(default=30, validation_alias="REFRESH_TOKEN_TTL_DAYS")
@@ -52,6 +57,33 @@ class Settings(BaseSettings):
         if len(raw) != 32:
             raise ValueError("MASTER_KEY_HEX must decode to exactly 32 bytes (64 hex chars)")
         return raw
+
+    @model_validator(mode="after")
+    def validate_deployment(self) -> Self:
+        """Reject local credentials before connecting to a deployed database."""
+        if self.app_env not in {"staging", "production"}:
+            return self
+
+        signing_key = self.jwt_secret_key.strip()
+        if len(signing_key.encode()) < 32 or len(set(signing_key)) == 1:
+            raise ValueError("JWT_SECRET_KEY must be a random secret of at least 32 bytes")
+        if len(set(self.master_key_bytes)) == 1 or len(self.master_key_hex) != 64:
+            raise ValueError("MASTER_KEY_HEX must be a random 32-byte key encoded as hex")
+        if signing_key.lower() == self.master_key_hex.lower():
+            raise ValueError("JWT_SECRET_KEY and MASTER_KEY_HEX must be independent")
+
+        try:
+            url = make_url(self.database_url)
+        except (ArgumentError, ValueError):
+            raise ValueError("DATABASE_URL is invalid") from None
+        passwords = url.normalized_query.get("password", ())
+        if any(
+            p.strip().lower() in {"", "sentinel"}
+            for p in (url.password, *passwords)
+            if p is not None
+        ):
+            raise ValueError("DATABASE_URL must not use a blank or development password")
+        return self
 
     @property
     def is_production(self) -> bool:
