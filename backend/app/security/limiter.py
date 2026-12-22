@@ -7,6 +7,7 @@ from fastapi import Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
+
 def _get_client_ip(request: Request) -> str:
     """Extract client IP securely, respecting X-Forwarded-For if available."""
     forwarded = request.headers.get("X-Forwarded-For")

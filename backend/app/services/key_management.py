@@ -16,7 +16,6 @@ Rules enforced here:
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,9 +28,6 @@ from app.security.crypto import (
     encrypt,
     generate_key,
 )
-
-if TYPE_CHECKING:
-    pass
 
 logger = logging.getLogger(__name__)
 

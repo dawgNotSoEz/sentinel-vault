@@ -20,7 +20,16 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, create_engine, event, types
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    create_engine,
+    event,
+    types,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -31,7 +40,6 @@ from app.services.key_management import (
     _decrypt_key_material,
     _encrypt_key_material,
 )
-
 
 # ---------------------------------------------------------------------------
 # SQLite-compatible base for tests

@@ -15,7 +15,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-
 from app.models.audit_log import AuditOutcome
 from app.services.audit import (
     EVENT_AUTH_LOGIN,
@@ -32,7 +31,6 @@ from app.services.audit import (
     EVENT_SECRET_READ_VALUE,
     EVENT_SECRET_UPDATE,
 )
-
 
 # ---------------------------------------------------------------------------
 # Event constant tests (no DB needed)

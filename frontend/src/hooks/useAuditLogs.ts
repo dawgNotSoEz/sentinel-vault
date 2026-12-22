@@ -3,14 +3,14 @@ import { api } from "../lib/api";
 
 export interface AuditEvent {
   id: string;
-  event_type: string;
-  user_id: string;
-  resource_id?: string;
-  resource_type?: string;
+  user_id: string | null;
+  resource_id: string | null;
+  resource_type: string;
   action: string;
-  status: "success" | "failure";
-  ip_address?: string;
-  user_agent?: string;
+  outcome: "success" | "failure" | "denied";
+  metadata_json: Record<string, unknown>;
+  ip_address: string | null;
+  user_agent: string | null;
   created_at: string;
 }
 
@@ -21,11 +21,12 @@ export interface AuditListResponse {
   page_size: number;
 }
 
-export function useAuditLogs() {
+export function useAuditLogs(page: number, outcome: AuditEvent["outcome"] | "") {
+  const params = { page, page_size: 25, outcome: outcome || undefined };
   return useQuery({
-    queryKey: ["audit_logs"],
-    queryFn: async () => {
-      const { data } = await api.get<AuditListResponse>("/audit/");
+    queryKey: ["audit_logs", params],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<AuditListResponse>("/audit", { params, signal });
       return data;
     },
   });

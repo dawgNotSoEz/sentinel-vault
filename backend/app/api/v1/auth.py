@@ -16,9 +16,21 @@ from app.schemas.auth import (
     RegisterRequest,
     UserResponse,
 )
-from app.services.audit import log_auth_login, log_auth_login_failed, log_auth_logout, log_auth_register
-from app.services.auth import AuthError, authenticate_user, issue_token_pair, logout, refresh_tokens, register_user
 from app.security.limiter import limiter
+from app.services.audit import (
+    log_auth_login,
+    log_auth_login_failed,
+    log_auth_logout,
+    log_auth_register,
+)
+from app.services.auth import (
+    AuthError,
+    authenticate_user,
+    issue_token_pair,
+    logout,
+    refresh_tokens,
+    register_user,
+)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 

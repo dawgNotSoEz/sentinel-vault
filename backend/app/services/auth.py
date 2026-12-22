@@ -1,5 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import zxcvbn
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,9 +10,11 @@ from app.models.user import User
 from app.schemas.auth import RegisterRequest, TokenPairResponse
 from app.security.hashing import hash_refresh_token
 from app.security.passwords import hash_password, verify_password
-from app.security.tokens import create_access_token, generate_refresh_token, refresh_token_expires_at
-import zxcvbn
-from datetime import timedelta
+from app.security.tokens import (
+    create_access_token,
+    generate_refresh_token,
+    refresh_token_expires_at,
+)
 
 
 class AuthError(ValueError):

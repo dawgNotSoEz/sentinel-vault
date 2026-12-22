@@ -176,13 +176,13 @@ def create_secret(
       3. Encrypt the plaintext value with the DEK.
       4. Persist Secret + SecretVersion in a single transaction.
     """
-    _ensure_kek_exists(db, settings)
-
     # Validate category ownership if provided
     if payload.category_id is not None:
         cat = db.get(Category, payload.category_id)
         if cat is None or str(cat.created_by) != str(user.id):
             raise SecretError("Category not found or does not belong to you.")
+
+    _ensure_kek_exists(db, settings)
 
     # Generate a unique DEK for this secret version
     dek, raw_dek = generate_dek(db, settings)
@@ -285,16 +285,17 @@ def update_secret(
     secret = _get_active_secret(db, secret_id, user.id)
     sv = _latest_version(db, secret)
 
-    # Apply metadata changes
-    if payload.name is not None:
-        secret.name = payload.name.strip()
-    if payload.description is not None:
-        secret.description = payload.description
     if payload.category_id is not None:
         cat = db.get(Category, payload.category_id)
         if cat is None or str(cat.created_by) != str(user.id):
             raise SecretError("Category not found or does not belong to you.")
         secret.category_id = payload.category_id
+
+    # Apply metadata changes
+    if payload.name is not None:
+        secret.name = payload.name.strip()
+    if payload.description is not None:
+        secret.description = payload.description
 
     db.add(secret)
 
@@ -339,17 +340,19 @@ def update_secret(
     return secret
 
 
-def delete_secret(db: Session, secret_id: UUID, user: User) -> None:
+def delete_secret(db: Session, secret_id: UUID, user: User) -> str:
     """Soft-delete a secret by setting deleted_at timestamp.
 
     Versions are preserved in the database for audit purposes.
     Hard deletion is an admin-only future operation.
     """
     secret = _get_active_secret(db, secret_id, user.id)
+    name = secret.name
     secret.deleted_at = datetime.now(UTC)
     db.add(secret)
     db.commit()
     logger.info("Secret soft-deleted: id=%s user=%s", secret_id, user.id)
+    return name
 
 
 def list_secrets(
@@ -386,25 +389,33 @@ def list_secrets(
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     offset = (page - 1) * page_size
-    secrets = list(db.scalars(query.order_by(Secret.created_at.desc()).offset(offset).limit(page_size)))
-
-    # Build summary dicts (attach current version metadata)
-    items = []
-    for s in secrets:
-        sv = db.scalar(
-            select(SecretVersion)
-            .where(SecretVersion.secret_id == s.id)
-            .order_by(SecretVersion.version.desc())
-            .limit(1)
+    # Select only the latest metadata for each page, never ciphertext.
+    latest = (
+        select(func.max(SecretVersion.version))
+        .where(SecretVersion.secret_id == Secret.id)
+        .correlate(Secret)
+        .scalar_subquery()
+    )
+    page_query = (
+        query.add_columns(SecretVersion.version, SecretVersion.metadata_json)
+        .outerjoin(
+            SecretVersion,
+            (SecretVersion.secret_id == Secret.id) & (SecretVersion.version == latest),
         )
+        .order_by(Secret.created_at.desc(), Secret.id.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    items = []
+    for s, version, metadata in db.execute(page_query):
         items.append({
             "id": s.id,
             "name": s.name,
             "description": s.description,
             "category_id": s.category_id,
             "created_by": s.created_by,
-            "current_version": sv.version if sv else 0,
-            "tags": sv.metadata_json.get("tags", []) if sv else [],
+            "current_version": version or 0,
+            "tags": (metadata or {}).get("tags", []),
             "created_at": s.created_at,
             "updated_at": s.updated_at,
         })

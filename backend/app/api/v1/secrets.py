@@ -17,9 +17,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, settings_provider
 from app.core.config import Settings
-from app.api.deps import settings_provider
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.secrets import (
@@ -31,6 +30,12 @@ from app.schemas.secrets import (
     SecretUpdate,
     SecretValueResponse,
     SecretVersionResponse,
+)
+from app.services.audit import (
+    log_secret_create,
+    log_secret_delete,
+    log_secret_read,
+    log_secret_update,
 )
 from app.services.secrets import (
     SecretError,
@@ -45,10 +50,6 @@ from app.services.secrets import (
     list_secret_versions,
     list_secrets,
     update_secret,
-)
-from app.services.audit import (
-    log_secret_create,
-    log_secret_read,
 )
 
 router = APIRouter(prefix="/secrets", tags=["secrets"])
@@ -218,6 +219,7 @@ def get_secret_value_endpoint(
 def update_secret_endpoint(
     secret_id: UUID,
     payload: SecretUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     settings: Settings = Depends(settings_provider),
@@ -231,6 +233,10 @@ def update_secret_endpoint(
     except SecretError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     meta = get_secret_metadata(db, secret.id, current_user)
+    log_secret_update(
+        db, current_user.id, secret.id, secret.name, meta["current_version"],
+        ip=_client_ip(request), ua=_user_agent(request),
+    )
     return SecretSummary(**meta)
 
 
@@ -244,16 +250,20 @@ def update_secret_endpoint(
     ),
 )
 def delete_secret_endpoint(
+    request: Request,
     secret_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
     try:
-        delete_secret(db, secret_id, current_user)
+        name = delete_secret(db, secret_id, current_user)
     except SecretNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except SecretPermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    log_secret_delete(
+        db, current_user.id, secret_id, name, ip=_client_ip(request), ua=_user_agent(request),
+    )
 
 
 @router.get(

@@ -1,6 +1,6 @@
 import logging
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -34,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Rate Limiting
     from slowapi.errors import RateLimitExceeded
     from slowapi.middleware import SlowAPIMiddleware
+
     from app.security.limiter import limiter
 
     app.state.limiter = limiter
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Security Middlewares
     from fastapi.middleware.cors import CORSMiddleware
+
     from app.security.middleware import SecurityHeadersMiddleware
 
     app.add_middleware(SecurityHeadersMiddleware)

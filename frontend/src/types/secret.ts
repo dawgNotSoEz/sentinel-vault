@@ -1,11 +1,11 @@
 export interface SecretSummary {
   id: string;
   name: string;
-  category_id: string;
+  category_id: string | null;
   tags: string[];
   created_at: string;
   updated_at: string;
-  created_by_id: string;
+  created_by: string;
 }
 
 export interface Category {

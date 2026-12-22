@@ -44,7 +44,7 @@ class UserAdminView(BaseModel):
     model_config = {"from_attributes": True}
 
     @classmethod
-    def from_user(cls, user) -> "UserAdminView":
+    def from_user(cls, user) -> UserAdminView:
         return cls(
             id=user.id,
             email=user.email,

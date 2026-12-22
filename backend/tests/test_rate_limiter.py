@@ -1,12 +1,14 @@
 """Tests for Phase 9: Rate limiting."""
 
-from fastapi.testclient import TestClient
-from app.core.config import Settings
-from app.main import create_app
-from app.db.session import get_db
-
 # We need a mock db to pass dependency injection
 from unittest.mock import MagicMock
+
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.db.session import get_db
+from app.main import create_app
+
 
 def test_rate_limiter_auth_register():
     settings = Settings(APP_ENV="test")

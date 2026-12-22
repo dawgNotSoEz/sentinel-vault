@@ -1,125 +1,112 @@
+import { SecretActions } from "../../components/secrets/SecretActions";
 import { useState } from "react";
-import { Plus, Filter, ShieldCheck, Key, Clock, MoreVertical } from "lucide-react";
+import { Plus, ShieldCheck } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
-import { useSecrets } from "../../hooks/useSecrets";
 import { CreateSecretModal } from "../../components/secrets/CreateSecretModal";
+import { useCategories, useSecrets, useVersions } from "../../hooks/useSecrets";
 
 export function DashboardPage() {
-  const { data: secretsData, isLoading } = useSecrets();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const secrets = secretsData?.items;
+  const [page, setPage] = useState(1);
+  const [term, setTerm] = useState("");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [creating, setCreating] = useState(false);
+  const categories = useCategories();
+  const { data, isError, refetch } = useSecrets(page, search, category);
+  const pages = data ? Math.ceil(data.total / data.page_size) : 0;
+  const input = "bg-slate-900 border border-slate-700 rounded-lg p-2 text-white";
+
+  function reset() {
+    setPage(1);
+    setSearch("");
+    setTerm("");
+    setCategory("");
+  }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <ShieldCheck className="text-cyan-400 w-6 h-6" />
-            Active Vaults
-          </h1>
-          <p className="text-slate-400 mt-1">Manage and monitor encrypted secrets across all environments.</p>
-        </div>
-        <div className="flex gap-3">
-          <Button variant="secondary" className="text-slate-300 border-slate-700 hover:bg-slate-800">
-            <Filter className="w-4 h-4 mr-2" />
-            Filter
-          </Button>
-          <Button 
-            className="bg-cyan-600 hover:bg-cyan-500 text-white border-none shadow-lg shadow-cyan-500/20"
-            onClick={() => setIsModalOpen(true)}
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            New Secret
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        {[
-          { label: "Total Secrets", value: isLoading ? "-" : (secrets?.length || 0), color: "text-cyan-400" },
-          { label: "Active Categories", value: "0", color: "text-indigo-400" },
-          { label: "Access Events (24h)", value: "0", color: "text-emerald-400" },
-        ].map((stat, i) => (
-          <Card key={i} className="bg-slate-900/50 backdrop-blur border-slate-800 p-6">
-            <h3 className="text-slate-400 text-sm font-medium mb-2">{stat.label}</h3>
-            <p className={`text-3xl font-bold ${stat.color}`}>{stat.value}</p>
-          </Card>
-        ))}
-      </div>
-
-      <Card className="bg-slate-900/50 backdrop-blur border-slate-800 overflow-hidden">
-        <div className="p-6 border-b border-slate-800 flex justify-between items-center">
-          <h2 className="text-lg font-semibold text-white">Secret Registry</h2>
-        </div>
-        
-        {isLoading ? (
-          <div className="p-12 text-center text-cyan-500 animate-pulse">Loading secrets...</div>
-        ) : secrets && secrets.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-300">
-              <thead className="bg-slate-800/50 text-slate-400 uppercase text-xs font-semibold">
-                <tr>
-                  <th className="px-6 py-4">Secret Name</th>
-                  <th className="px-6 py-4">Category ID</th>
-                  <th className="px-6 py-4">Created</th>
-                  <th className="px-6 py-4">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {secrets.map((secret) => (
-                  <tr key={secret.id} className="hover:bg-slate-800/20 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center">
-                        <Key className="w-4 h-4 text-cyan-500 mr-3" />
-                        <span className="font-medium text-slate-200">{secret.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                        {secret.category_id || "Uncategorized"}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center text-slate-400">
-                        <Clock className="w-4 h-4 mr-2 opacity-70" />
-                        {new Date(secret.created_at).toLocaleDateString()}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <Button variant="secondary" className="h-8 w-8 p-0 rounded-full border-slate-700 text-slate-400 hover:text-cyan-400 hover:border-cyan-500/50">
-                        <MoreVertical className="w-4 h-4 mx-auto" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="p-12 text-center">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-800/50 mb-4">
-              <ShieldCheck className="w-8 h-8 text-slate-500" />
-            </div>
-            <h3 className="text-lg font-medium text-slate-300 mb-2">No secrets found</h3>
-            <p className="text-slate-500 max-w-sm mx-auto mb-6">
-              There are no encrypted secrets stored in the registry yet. Create your first secret to secure your infrastructure.
+    <div className="space-y-6 max-w-6xl mx-auto text-slate-300">
+      <header className="flex flex-wrap justify-between items-center gap-4">
+        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <ShieldCheck className="text-cyan-400" /> Secret registry
+        </h1>
+        <Button onClick={() => setCreating(true)}><Plus size={18} /> New secret</Button>
+      </header>
+      <form className="flex flex-wrap gap-3" onSubmit={e => {
+        e.preventDefault();
+        setSearch(term.trim());
+        setPage(1);
+      }}>
+        <input type="search" aria-label="Search secrets" placeholder="Name or description"
+          className={input + " flex-1 min-w-40"} value={term} onChange={e => setTerm(e.target.value)} />
+        <select aria-label="Category" className={input + " max-w-full"} value={category}
+          onChange={e => { setCategory(e.target.value); setPage(1); }}>
+          <option value="">All categories</option>
+          {categories.data?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <Button type="submit">Search</Button>
+        <Button type="button" variant="secondary" onClick={reset}>Reset</Button>
+      </form>
+      {categories.isError && <Button onClick={() => categories.refetch()}>Retry categories</Button>}
+      <Card className="divide-y divide-slate-800">
+        {isError ? (
+          <Button className="m-4" onClick={() => refetch()}>Unable to load secrets. Retry</Button>
+        ) : !data ? <p className="p-6">Loading secrets...</p> : (
+          <>
+            <p role="status" className="p-5 text-slate-400">
+              {data.total ? data.total + (data.total === 1 ? " secret" : " secrets")
+                : search || category ? "No matches. Try resetting your filters." : "Create your first secret to get started."}
             </p>
-            <Button 
-              variant="secondary" 
-              className="border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10"
-              onClick={() => setIsModalOpen(true)}
-            >
-              Create First Secret
-            </Button>
-          </div>
+            {data.items.map(secret => (
+              <article key={secret.id} className="p-5 grid gap-3 md:grid-cols-3">
+                <h2 className="font-medium break-all">{secret.name}</h2>
+                <div className="text-sm text-slate-400">
+                  <p className="text-indigo-300">{secret.category_id
+                    ? categories.data?.find(c => c.id === secret.category_id)?.name ?? "Unknown category"
+                    : "Uncategorized"}</p>
+                  Created {new Date(secret.created_at).toLocaleDateString()}
+                </div>
+                <div>
+                  <History id={secret.id} />
+                  <SecretActions id={secret.id} name={secret.name} onDelete={() => {
+                    if (page > 1 && data.items.length === 1) setPage(page - 1);
+                  }} />
+                </div>
+              </article>
+            ))}
+          </>
         )}
       </Card>
-
-      <CreateSecretModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
-      />
+      {data && (pages > 1 || page > 1) && (
+        <nav aria-label="Registry pages" className="flex flex-wrap gap-4 items-center">
+          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          Page {page} of {pages}
+          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+        </nav>
+      )}
+      {creating && <CreateSecretModal isOpen onClose={() => setCreating(false)} />}
     </div>
   );
+}
+
+function History({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-cyan-400">Version history</summary>
+      {open && <VersionList id={id} />}
+    </details>
+  );
+}
+
+function VersionList({ id }: { id: string }) {
+  const versions = useVersions(id);
+  if (versions.isError) return <Button onClick={() => versions.refetch()}>Retry history</Button>;
+  if (!versions.data) return <p>Loading history...</p>;
+  if (!versions.data.length) return <p>No versions recorded.</p>;
+  return <ul className="py-2 space-y-2 text-sm break-words">
+    {versions.data.map(v => <li key={v.id}>
+      v{v.version} · {new Date(v.created_at).toLocaleString()} {v.tags.join(", ")}
+    </li>)}
+  </ul>;
 }

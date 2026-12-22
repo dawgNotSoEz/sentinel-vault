@@ -1,7 +1,8 @@
+import { isAxiosError } from "axios";
 import React, { useState } from "react";
 import { Shield, LockKeyhole } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../../contexts/AuthContext";
+import { useAuth } from "../../contexts/useAuth";
 import { api } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -9,11 +10,14 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { motion } from "framer-motion";
 
 export function LoginPage() {
+  const [registering, setRegistering] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [created, setCreated] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, isLoading: initializing } = useAuth();
   const navigate = useNavigate();
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -22,11 +26,23 @@ export function LoginPage() {
     setIsLoading(true);
     
     try {
+      if (registering) {
+        await api.post("/auth/register", { email, password, full_name: fullName.trim() });
+        setPassword("");
+        setRegistering(false);
+        setCreated(true);
+        return;
+      }
       const res = await api.post("/auth/login", { email, password });
       login(res.data);
       navigate("/");
-    } catch (err: any) {
-      setError(err.response?.data?.detail || "Invalid credentials");
+    } catch (err) {
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      setError(status === 401 ? "Incorrect email or password."
+        : status === 409 ? "This email is already registered. Try signing in."
+        : status === 422 ? "Check your name, email and password."
+        : status === 429 ? "Too many attempts. Please try again later."
+        : "Unable to connect to the vault. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -48,20 +64,28 @@ export function LoginPage() {
               <Shield className="w-8 h-8 text-cyan-400" />
             </div>
             <CardTitle className="text-2xl font-bold tracking-tight text-white">Sentinel Vault</CardTitle>
-            <CardDescription className="text-slate-400">Secure access to the organization's secrets.</CardDescription>
+            <CardDescription className="text-slate-400">{registering ? "Create a vault account" : "Sign in to your vault"}</CardDescription>
           </CardHeader>
           <form onSubmit={handleLogin}>
             <CardContent className="space-y-4">
+              {created && !error && <p role="status" className="text-sm text-cyan-300">Account created. Sign in to continue.</p>}
+              {registering && (
+                <div className="space-y-1">
+                  <label htmlFor="name" className="text-sm font-medium text-slate-300">Full name</label>
+                  <Input id="name" autoComplete="name" value={fullName} required maxLength={120}
+                    onChange={(e) => setFullName(e.target.value)} />
+                </div>
+              )}
               {error && (
-                <div className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm p-3 rounded-md flex items-center gap-2">
+                <div role="alert" className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm p-3 rounded-md flex items-center gap-2">
                   <LockKeyhole className="w-4 h-4" />
                   {error}
                 </div>
               )}
               <div className="space-y-1">
-                <label className="text-sm font-medium text-slate-300">Email Address</label>
+                <label htmlFor="email" className="text-sm font-medium text-slate-300">Email Address</label>
                 <Input
-                  type="email"
+                  id="email" autoComplete="email" maxLength={320} type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@sentinel.local"
@@ -69,9 +93,10 @@ export function LoginPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-sm font-medium text-slate-300">Master Password</label>
+                <label htmlFor="password" className="text-sm font-medium text-slate-300">Password {registering && "(12-128 characters)"}</label>
                 <Input
-                  type="password"
+                  id="password" type="password" minLength={registering ? 12 : 1} maxLength={128}
+                  autoComplete={registering ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -79,10 +104,19 @@ export function LoginPage() {
                 />
               </div>
             </CardContent>
-            <CardFooter className="pb-8">
-              <Button type="submit" className="w-full" size="lg" disabled={isLoading}>
-                {isLoading ? "Decrypting Session..." : "Authorize Access"}
+            <CardFooter className="pb-8 flex-col gap-4">
+              <Button type="submit" className="w-full" size="lg" disabled={initializing || isLoading || (registering && !fullName.trim())}>
+                {isLoading ? "Please wait..." : registering ? "Create account" : "Sign in"}
               </Button>
+              <button type="button" disabled={isLoading} className="text-sm text-cyan-300 hover:underline"
+                onClick={() => {
+                  setRegistering(!registering);
+                  setPassword("");
+                  setCreated(false);
+                  setError("");
+                }}>
+                {registering ? "Back to sign in" : "Create an account"}
+              </button>
             </CardFooter>
           </form>
         </Card>

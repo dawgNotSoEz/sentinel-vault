@@ -11,6 +11,7 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
@@ -30,4 +31,5 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # Provide some protection against XSS (mostly replaced by CSP but still good practice)
         response.headers["X-XSS-Protection"] = "1; mode=block"
 
+        response.headers["Cache-Control"] = "no-store"
         return response

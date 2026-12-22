@@ -99,7 +99,7 @@ def log_event(
         action=action,
         outcome=outcome,
         resource_type=resource_type,
-        resource_id=str(resource_id) if resource_id is not None else None,
+        resource_id=UUID(str(resource_id)) if resource_id is not None else None,
         ip_address=ip_address,
         user_agent=user_agent,
         metadata_json=metadata or {},
@@ -341,20 +341,24 @@ def get_audit_logs(
     resource_type: str | None = None,
     page: int = 1,
     page_size: int = 50,
+    outcome: AuditOutcome | None = None,
 ) -> dict:
     """Query audit logs with optional filters. Returns paginated results."""
     from sqlalchemy import func
 
-    query = select(AuditLog).order_by(AuditLog.created_at.desc())
+    query = select(AuditLog)
 
     if user_id is not None:
         query = query.where(AuditLog.user_id == user_id)
+    if outcome is not None:
+        query = query.where(AuditLog.outcome == outcome)
     if action is not None:
         query = query.where(AuditLog.action == action)
     if resource_type is not None:
         query = query.where(AuditLog.resource_type == resource_type)
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    query = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
     offset = (page - 1) * page_size
     rows = list(db.scalars(query.offset(offset).limit(page_size)))
 

@@ -1,42 +1,40 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
-interface User {
-  id: string;
-  email: string;
-  full_name: string;
-  is_active?: boolean;
-}
-
-interface AuthContextType {
-  user: User | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  login: (userData: User) => void;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | null>(null);
+import { AuthContext, type User } from "./useAuth";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const client = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    const expire = () => {
+      client.clear();
+      setUser(null);
+    };
+    window.addEventListener("session-expired", expire);
     const initAuth = async () => {
       try {
         const res = await api.get("/auth/me");
-        setUser(res.data);
-      } catch (error) {
-        setUser(null);
+        if (active) setUser(res.data);
+      } catch {
+        if (active) setUser(null);
       }
-      setIsLoading(false);
+      if (active) setIsLoading(false);
     };
 
     initAuth();
-  }, []);
+    return () => {
+      active = false;
+      window.removeEventListener("session-expired", expire);
+    };
+  }, [client]);
 
   const login = (userData: User) => {
+    client.clear();
     setUser(userData);
   };
 
@@ -46,6 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.error(e);
     } finally {
+      client.clear();
       setUser(null);
     }
   };
@@ -55,12 +54,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
 }

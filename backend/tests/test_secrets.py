@@ -23,22 +23,20 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import String, create_engine
+from sqlalchemy import String, create_engine, types
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
-from sqlalchemy import types
 
 from app.core.config import Settings
 from app.security.crypto import AES_256_KEY_BYTES
-from app.services.key_management import _encrypt_key_material, _decrypt_key_material
+from app.services.key_management import _decrypt_key_material, _encrypt_key_material
 from app.services.secrets import (
     SecretError,
     SecretNotFoundError,
     SecretPermissionError,
-    _encrypt_value,
     _decrypt_value,
+    _encrypt_value,
 )
-
 
 # ---------------------------------------------------------------------------
 # SQLite-safe UUID type
@@ -156,6 +154,7 @@ def test_secret_error_hierarchy() -> None:
 
 def test_secret_create_schema_requires_name_and_value() -> None:
     from pydantic import ValidationError
+
     from app.schemas.secrets import SecretCreate
 
     with pytest.raises(ValidationError):
@@ -167,6 +166,7 @@ def test_secret_create_schema_requires_name_and_value() -> None:
 
 def test_secret_create_schema_rejects_empty_value() -> None:
     from pydantic import ValidationError
+
     from app.schemas.secrets import SecretCreate
 
     with pytest.raises(ValidationError):
@@ -185,6 +185,7 @@ def test_secret_update_schema_all_fields_optional() -> None:
 
 def test_category_create_schema_validates_name_length() -> None:
     from pydantic import ValidationError
+
     from app.schemas.secrets import CategoryCreate
 
     with pytest.raises(ValidationError):

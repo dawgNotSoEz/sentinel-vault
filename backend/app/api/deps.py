@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status, Request
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -10,10 +10,9 @@ from app.db.session import get_db
 from app.models.user import User
 from app.security.tokens import TokenError, decode_access_token
 
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
-def settings_provider() -> Generator[Settings, None, None]:
+def settings_provider() -> Generator[Settings]:
     """FastAPI dependency wrapper for application settings."""
     yield get_settings()
 

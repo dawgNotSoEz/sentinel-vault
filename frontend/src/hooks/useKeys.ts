@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 export interface KEKResponse {
   id: string;
   version: number;
-  status: "ACTIVE" | "RETIRED" | "COMPROMISED";
+  status: "active" | "retired" | "compromised";
   provider: string;
   created_at: string;
   rotated_at: string | null;
@@ -16,7 +16,7 @@ export interface RotateKEKResponse {
 }
 
 export interface DEKListResponse {
-  items: any[];
+  items: { id: string; kek_id: string; kek_version: number; created_at: string }[];
   total: number;
 }
 
@@ -34,6 +34,7 @@ export function useActiveKEK() {
 export function useDEKs() {
   return useQuery({
     queryKey: ["deks"],
+    retry: false,
     queryFn: async () => {
       const { data } = await api.get<DEKListResponse>("/keys/dek");
       return data;
@@ -53,5 +54,13 @@ export function useRotateKEK() {
       queryClient.invalidateQueries({ queryKey: ["active_kek"] });
       queryClient.invalidateQueries({ queryKey: ["deks"] });
     },
+  });
+}
+
+export function useBootstrapKEK() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await api.post<KEKResponse>("/keys/kek/bootstrap")).data,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["active_kek"] }),
   });
 }

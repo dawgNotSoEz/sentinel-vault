@@ -8,20 +8,27 @@ export const api = axios.create({
   },
 });
 
-// Setup interceptor for refresh token
+// Concurrent requests must share a single refresh because cookies rotate.
+let refresh: Promise<unknown> | undefined;
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      try {
-        await api.post("/auth/refresh");
-        return api(originalRequest);
-      } catch (e) {
-        return Promise.reject(e);
-      }
+    const request = error.config;
+    if (error.response?.status !== 401 || !request || request._retry ||
+        ["/auth/login", "/auth/register", "/auth/refresh"].includes(request.url)) {
+      throw error;
     }
-    return Promise.reject(error);
+    request._retry = true;
+    refresh ??= api.post("/auth/refresh").finally(() => { refresh = undefined; });
+    try {
+      await refresh;
+    } catch (failure) {
+      if (axios.isAxiosError(failure) && failure.response?.status === 401) {
+        window.dispatchEvent(new Event("session-expired"));
+      }
+      throw failure;
+    }
+    return api(request);
   }
 );

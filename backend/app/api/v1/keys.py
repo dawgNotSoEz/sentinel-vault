@@ -9,9 +9,9 @@ Tags:   key-management
 
 from __future__ import annotations
 
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import settings_provider
 from app.core.config import Settings
@@ -25,13 +25,19 @@ from app.schemas.keys import (
     KEKResponse,
     RotateKEKResponse,
 )
+from app.services.audit import log_kek_rotated
 from app.services.key_management import (
     KeyManagementError,
     bootstrap_kek,
     get_active_kek,
     rotate_kek,
 )
-from app.services.rbac import PERM_KEYS_BOOTSTRAP, PERM_KEYS_READ, PERM_KEYS_ROTATE, require_permission
+from app.services.rbac import (
+    PERM_KEYS_BOOTSTRAP,
+    PERM_KEYS_READ,
+    PERM_KEYS_ROTATE,
+    require_permission,
+)
 
 router = APIRouter(prefix="/keys", tags=["key-management"])
 
@@ -113,7 +119,7 @@ def bootstrap_kek_endpoint(
 def rotate_kek_endpoint(
     db: Session = Depends(get_db),
     settings: Settings = Depends(settings_provider),
-    _: User = Depends(require_permission(PERM_KEYS_ROTATE)),
+    actor: User = Depends(require_permission(PERM_KEYS_ROTATE)),
 ) -> RotateKEKResponse:
     # Count DEKs before rotation so we can report how many were re-encrypted
     old_kek = get_active_kek(db)
@@ -131,6 +137,7 @@ def rotate_kek_endpoint(
     except KeyManagementError as exc:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 
+    log_kek_rotated(db, actor.id, new_kek.version, dek_count)
     return RotateKEKResponse(
         new_kek=KEKResponse.model_validate(new_kek),
         deks_re_encrypted=dek_count,

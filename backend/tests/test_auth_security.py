@@ -5,7 +5,12 @@ import pytest
 from app.core.config import Settings
 from app.security.hashing import hash_refresh_token
 from app.security.passwords import hash_password, verify_password
-from app.security.tokens import TokenError, create_access_token, decode_access_token, generate_refresh_token
+from app.security.tokens import (
+    TokenError,
+    create_access_token,
+    decode_access_token,
+    generate_refresh_token,
+)
 
 
 def test_password_hashing_uses_argon2_and_verifies() -> None:

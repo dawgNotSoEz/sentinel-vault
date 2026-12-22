@@ -20,7 +20,6 @@ import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-
 from app.services.rbac import (
     ALL_PERMISSIONS,
     PERM_AUDIT_READ_ALL,
@@ -41,7 +40,6 @@ from app.services.rbac import (
     is_admin,
     require_permission,
 )
-
 
 # ---------------------------------------------------------------------------
 # Permission constant tests

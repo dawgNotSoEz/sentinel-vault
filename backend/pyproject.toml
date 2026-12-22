@@ -30,3 +30,7 @@ testpaths = ["tests"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI builds dependency markers at route definition time.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "app.services.rbac.require_permission", "app.services.rbac.require_admin"]

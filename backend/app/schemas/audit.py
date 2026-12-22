@@ -15,7 +15,7 @@ class AuditLogResponse(BaseModel):
     user_id: UUID | None
     action: str
     resource_type: str
-    resource_id: str | None
+    resource_id: UUID | None
     ip_address: str | None
     user_agent: str | None
     outcome: AuditOutcome

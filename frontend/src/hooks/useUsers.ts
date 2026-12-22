@@ -1,29 +1,35 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { useAuth } from "../contexts/useAuth";
 
-export interface UserResponse {
+interface Access {
+  role: string | null;
+  permissions: string[];
+}
+
+export function useAccess() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["access", user?.id],
+    enabled: !!user,
+    retry: false,
+    queryFn: async ({ signal }) => (await api.get<Access>("/roles/me", { signal })).data,
+  });
+}
+
+interface UserSummary {
   id: string;
   email: string;
   full_name: string;
+  role_name: string | null;
   is_active: boolean;
-  is_superuser: boolean;
-  failed_login_attempts: number;
-  locked_until: string | null;
   created_at: string;
-  updated_at: string;
-}
-
-export interface UserListResponse {
-  items: UserResponse[];
-  total: number;
 }
 
 export function useUsers() {
   return useQuery({
     queryKey: ["users"],
-    queryFn: async () => {
-      const { data } = await api.get<UserListResponse>("/users/");
-      return data;
-    },
+    retry: false,
+    queryFn: async ({ signal }) => (await api.get<UserSummary[]>("/roles/users/all", { signal })).data,
   });
 }

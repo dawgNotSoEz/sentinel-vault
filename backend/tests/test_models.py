@@ -1,7 +1,7 @@
 from sqlalchemy.orm import configure_mappers
 
-from app.db.base import Base
 from app import models
+from app.db.base import Base
 
 
 def test_all_expected_tables_are_registered() -> None:
