@@ -1,6 +1,7 @@
 import axios from "axios";
 
 export const api = axios.create({
+  adapter: import.meta.env.VITE_DEMO === "true" ? async config => (await import("./demo")).demoAdapter(config) : axios.defaults.adapter,
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1",
   withCredentials: true,
   headers: {

@@ -1,5 +1,7 @@
 # Sentinel Vault
 
+[Explore the live frontend demo](https://dawgnotsoez.github.io/sentinel-vault/). It uses sample data in browser memory. Reloading resets it. Never enter real credentials.
+
 Sentinel Vault is a work in progress for storing and versioning application secrets. A React dashboard talks to a FastAPI service backed by PostgreSQL. Use dummy values while evaluating it.
 
 ## How it works

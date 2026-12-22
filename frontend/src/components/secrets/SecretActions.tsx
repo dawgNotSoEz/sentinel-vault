@@ -85,6 +85,7 @@ function ActionDialog({ id, name, action, close, onDelete }: {
       {action === "Reveal" && <p>This read is logged. The value hides after 15 seconds or when you switch windows.</p>}
       {value !== null && <pre className="whitespace-pre-wrap break-all max-h-48 overflow-auto bg-slate-950 p-3">{value}</pre>}
       {action === "Replace" && <>
+        {import.meta.env.VITE_DEMO === "true" && <p className="text-amber-300">Demo only. Use fake values.</p>}
         <p>Save a new version in this vault. Change the credential at its provider separately.</p>
         <input aria-label="New value" name="replacement" type="password" required autoComplete="new-password"
           placeholder="New value" className="w-full p-3 rounded bg-slate-950" />

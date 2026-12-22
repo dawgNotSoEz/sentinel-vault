@@ -27,7 +27,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto text-slate-300">
       <header className="flex flex-wrap justify-between items-center gap-4">
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+        <h1 className="text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
           <ShieldCheck className="text-cyan-400" /> Secret registry
         </h1>
         <Button onClick={() => setCreating(true)}><Plus size={18} /> New secret</Button>

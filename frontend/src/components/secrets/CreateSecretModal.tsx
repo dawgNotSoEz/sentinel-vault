@@ -84,6 +84,7 @@ function SecretForm({ onClose }: Pick<CreateSecretModalProps, "onClose">) {
           )}
 
           <div className="space-y-2">
+            {import.meta.env.VITE_DEMO === "true" && <p className="text-amber-300 text-sm">Demo only. Use fake values. Changes disappear on reload.</p>}
             <label className="text-sm font-medium text-slate-300 block" htmlFor="secret-name">Name</label>
             <Input id="secret-name" maxLength={120}
               value={name}

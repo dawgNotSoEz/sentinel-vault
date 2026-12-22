@@ -1,6 +1,6 @@
 import { useAccess } from "./hooks/useUsers";
 import React from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { HashRouter, BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { useAuth } from "./contexts/useAuth";
 import { LoginPage } from "./pages/auth/LoginPage";
@@ -32,14 +32,17 @@ function Permission({ name, children }: { name: string; children: React.ReactNod
   return access.data.permissions.includes(name) ? children : <Navigate to="/settings" replace />;
 }
 
+const demo = import.meta.env.VITE_DEMO === "true";
+const Router = demo ? HashRouter : BrowserRouter;
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
+        <Router>
           <React.Suspense fallback={<p role="status">Loading page...</p>}>
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/login" element={demo ? <Navigate to="/" replace /> : <LoginPage />} />
             <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
               <Route index element={<DashboardPage />} />
               <Route path="keys" element={<Permission name="keys:read"><KeyManagementPage /></Permission>} />
@@ -49,7 +52,7 @@ function App() {
             </Route>
           </Routes>
           </React.Suspense>
-        </BrowserRouter>
+        </Router>
       </AuthProvider>
     </QueryClientProvider>
   );
