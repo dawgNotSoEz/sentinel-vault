@@ -1,4 +1,4 @@
-"""Tests for Phase 9: Security headers and CORS."""
+"""Security headers and CORS."""
 
 from fastapi.testclient import TestClient
 
@@ -17,6 +17,7 @@ def test_security_headers():
     assert "Content-Security-Policy" in response.headers
     assert response.headers.get("X-XSS-Protection") == "1; mode=block"
 
+
 def test_cors_headers():
     settings = Settings(APP_ENV="test")
     client = TestClient(create_app(settings))
@@ -29,3 +30,9 @@ def test_cors_headers():
     )
     assert response.status_code == 200
     assert response.headers.get("access-control-allow-origin") == settings.frontend_url
+
+
+def test_reject_cross_origin_write():
+    client = TestClient(create_app(Settings(APP_ENV="test")))
+    response = client.post("/api/v1/auth/logout", headers={"Origin": "https://unrelated.example"})
+    assert response.status_code == 403

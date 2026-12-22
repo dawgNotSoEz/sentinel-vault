@@ -1,21 +1,4 @@
-"""RBAC Service — Role-Based Access Control.
-
-Three built-in roles with granular permissions:
-
-  ┌─────────────┬──────────────────────────────────────────────────────┐
-  │ Role        │ Permissions                                          │
-  ├─────────────┼──────────────────────────────────────────────────────┤
-  │ admin       │ ALL permissions                                      │
-  │ developer   │ secrets:*, categories:*, audit:read_own             │
-  │ viewer      │ secrets:read, categories:read, audit:read_own       │
-  └─────────────┴──────────────────────────────────────────────────────┘
-
-Design:
-  - Permission names follow <resource>:<action> convention.
-  - seed_roles_and_permissions() is idempotent — safe to call on every startup.
-  - require_permission() returns a FastAPI Depends()-compatible callable.
-  - Users without a role have ZERO permissions (fail-secure default).
-"""
+"""Role definitions, permission dependencies and operator provisioning."""
 
 from __future__ import annotations
 
@@ -27,15 +10,15 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.audit_log import AuditOutcome
 from app.models.role import Permission, Role
 from app.models.user import User
+from app.services.audit import log_event
 
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
 # Permission name constants
-# ---------------------------------------------------------------------------
 
 # Secrets
 PERM_SECRETS_CREATE = "secrets:create"
@@ -110,9 +93,7 @@ ROLE_DESCRIPTIONS: dict[str, str] = {
 }
 
 
-# ---------------------------------------------------------------------------
 # Permission check helpers
-# ---------------------------------------------------------------------------
 
 
 def get_user_permissions(user: User) -> set[str]:
@@ -135,9 +116,7 @@ def is_admin(user: User) -> bool:
     return user.role is not None and user.role.name == "admin"
 
 
-# ---------------------------------------------------------------------------
 # FastAPI dependency factory
-# ---------------------------------------------------------------------------
 
 
 def require_permission(permission: str) -> Callable:
@@ -181,9 +160,7 @@ def require_admin() -> Callable:
     return _check
 
 
-# ---------------------------------------------------------------------------
 # Role & Permission seeder
-# ---------------------------------------------------------------------------
 
 
 def seed_roles_and_permissions(db: Session) -> None:
@@ -229,9 +206,7 @@ def seed_roles_and_permissions(db: Session) -> None:
     logger.info("RBAC seed complete.")
 
 
-# ---------------------------------------------------------------------------
 # Runtime management (for the roles API)
-# ---------------------------------------------------------------------------
 
 
 def list_roles(db: Session) -> list[Role]:
@@ -242,14 +217,29 @@ def get_role_by_name(db: Session, name: str) -> Role | None:
     return db.scalar(select(Role).where(Role.name == name))
 
 
-def assign_role_to_user(db: Session, user: User, role_name: str) -> User:
+def assign_role_to_user(
+    db: Session, user: User, role_name: str, *, actor: User | None = None
+) -> User:
     """Assign a named role to a user. Raises ValueError if the role doesn't exist."""
     role = get_role_by_name(db, role_name)
     if role is None:
         raise ValueError(f"Role '{role_name}' not found. Call seed first.")
+    previous = user.role.name if user.role else None
     user.role_id = role.id
     db.add(user)
-    db.commit()
+    log_event(
+        db,
+        action="user.role_assigned",
+        outcome=AuditOutcome.SUCCESS,
+        resource_type="user",
+        resource_id=user.id,
+        user_id=actor.id if actor else None,
+        metadata={
+            "previous": previous,
+            "role": role.name,
+            "source": "api" if actor else "operator",
+        },
+    )
     db.refresh(user)
     logger.info("Assigned role '%s' to user %s", role_name, user.id)
     return user
@@ -268,6 +258,13 @@ def deactivate_user(db: Session, user_id: UUID, admin_user: User) -> User:
         raise ValueError(f"User {user_id} not found.")
     user.is_active = False
     db.add(user)
-    db.commit()
+    log_event(
+        db,
+        action="user.deactivated",
+        outcome=AuditOutcome.SUCCESS,
+        resource_type="user",
+        resource_id=user.id,
+        user_id=admin_user.id,
+    )
     db.refresh(user)
     return user

@@ -1,21 +1,4 @@
-"""Tests for Phase 6: Secret Management Engine.
-
-Strategy:
-  - All crypto and KMS logic is tested via the real service functions.
-  - We use the same SQLite-safe _Base/_KEKRow/_DEKRow pattern from Phase 5
-    to avoid PostgreSQL-specific type issues.
-  - The OpenAPI contract test validates route registration.
-
-Coverage:
-  - create_secret: encrypts value, stores ciphertext
-  - get_secret_value: decrypts correctly
-  - update_secret: creates new version, old version preserved
-  - delete_secret: soft-delete sets deleted_at
-  - list_secrets: pagination, search, category filter
-  - list_secret_versions: returns all versions
-  - Error paths: not found, permission denied, duplicate category
-  - OpenAPI contract: all routes registered
-"""
+"""Secret Management Engine."""
 
 from __future__ import annotations
 
@@ -68,7 +51,9 @@ def test_settings() -> Settings:
 def module_db(test_settings: Settings) -> Session:
     """Module-scoped SQLite session used for OpenAPI contract test."""
 
-    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
     session = sessionmaker(bind=engine)()
     yield session
     session.close()

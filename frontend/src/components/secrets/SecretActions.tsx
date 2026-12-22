@@ -3,18 +3,22 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { Button } from "../ui/Button";
 
+import { useAccess } from "../../hooks/useUsers";
+
+const required = { Reveal: "secrets:read", Replace: "secrets:update", Delete: "secrets:delete" };
 type Action = "Reveal" | "Replace" | "Delete";
 
 export function SecretActions({ id, name, onDelete }: {
   id: string; name: string; onDelete: () => void;
 }) {
+  const permissions = useAccess().data?.permissions ?? [];
   const [action, setAction] = useState<Action | null>(null);
   const close = useCallback(() => setAction(null), []);
   return <div className="flex flex-wrap gap-2 mt-3">
-    {(["Reveal", "Replace", "Delete"] as const).map(a =>
+    {(["Reveal", "Replace", "Delete"] as const).filter(a => permissions.includes(required[a])).map(a =>
       <Button key={a} size="sm" variant="secondary" onClick={() => setAction(a)}>{a}</Button>
     )}
-    {action && <ActionDialog id={id} name={name} action={action} close={close} onDelete={onDelete} />}
+    {action && permissions.includes(required[action]) && <ActionDialog id={id} name={name} action={action} close={close} onDelete={onDelete} />}
   </div>;
 }
 
@@ -58,7 +62,6 @@ function ActionDialog({ id, name, action, close, onDelete }: {
       } else {
         if (action === "Replace") {
           await api.put(path, { value: new FormData(form).get("replacement") });
-          form.reset();
         } else {
           await api.delete(path);
           void client.invalidateQueries({ queryKey: ["versions", id], refetchType: "none" });
@@ -72,6 +75,7 @@ function ActionDialog({ id, name, action, close, onDelete }: {
     } catch {
       setError(true);
     } finally {
+      form.reset();
       setBusy(false);
     }
   }
@@ -87,10 +91,12 @@ function ActionDialog({ id, name, action, close, onDelete }: {
       {action === "Replace" && <>
         {import.meta.env.VITE_DEMO === "true" && <p className="text-amber-300">Demo only. Use fake values.</p>}
         <p>Save a new version in this vault. Change the credential at its provider separately.</p>
-        <input aria-label="New value" name="replacement" type="password" required autoComplete="new-password"
+        <input aria-label="New value" name="replacement" required spellCheck={false}
+          type={import.meta.env.VITE_DEMO === "true" ? "text" : "password"}
+          autoComplete={import.meta.env.VITE_DEMO === "true" ? "off" : "new-password"}
           placeholder="New value" className="w-full p-3 rounded bg-slate-950" />
       </>}
-      {action === "Delete" && <p>This removes the secret from the registry. Encrypted versions remain in storage.</p>}
+      {action === "Delete" && <p>This removes the secret from the registry. It does not revoke the credential at its provider.</p>}
       {error && <p role="alert">Request failed. Check the registry before retrying.</p>}
       <div className="flex justify-end gap-3">
         <Button type="button" variant="secondary" disabled={busy && action !== "Reveal"} onClick={close}>

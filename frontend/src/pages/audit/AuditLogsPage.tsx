@@ -37,7 +37,7 @@ export function AuditLogsPage() {
             <FileText className="text-amber-400 w-6 h-6" />
             Audit Trail
           </h1>
-          <p className="text-slate-400 mt-1">Immutable record of all cryptographic operations and access events.</p>
+          <p className="text-slate-400 mt-1">Review recorded activity available to your account.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <select aria-label="Filter by outcome" className="rounded-md bg-slate-900 border border-slate-700 px-3 text-sm text-white"

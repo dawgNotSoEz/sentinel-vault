@@ -39,11 +39,13 @@ export function LoginPage() {
     } catch (err) {
       const status = isAxiosError(err) ? err.response?.status : undefined;
       setError(status === 401 ? "Incorrect email or password."
+        : status === 403 ? "Registration is closed. Contact the vault operator."
         : status === 409 ? "This email is already registered. Try signing in."
         : status === 422 ? "Check your name, email and password."
         : status === 429 ? "Too many attempts. Please try again later."
         : "Unable to connect to the vault. Please try again.");
     } finally {
+      setPassword("");
       setIsLoading(false);
     }
   };
@@ -88,7 +90,7 @@ export function LoginPage() {
                   id="email" autoComplete="email" maxLength={320} type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@sentinel.local"
+                  placeholder="name@example.org"
                   required
                 />
               </div>

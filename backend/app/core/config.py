@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,
+        env_ignore_empty=True,
     )
 
     app_name: str = Field(default="Sentinel Vault", validation_alias="APP_NAME")
@@ -34,7 +36,8 @@ class Settings(BaseSettings):
     jwt_secret_key: str = Field(
         default="change-me-in-development", validation_alias="JWT_SECRET_KEY"
     )
-    jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
+    allow_registration: bool | None = Field(default=None, validation_alias="ALLOW_REGISTRATION")
+    jwt_algorithm: Literal["HS256"] = Field(default="HS256", validation_alias="JWT_ALGORITHM")
     access_token_ttl_minutes: int = Field(default=15, validation_alias="ACCESS_TOKEN_TTL_MINUTES")
     refresh_token_ttl_days: int = Field(default=30, validation_alias="REFRESH_TOKEN_TTL_DAYS")
     master_key_id: str = Field(default="local-dev-master-key", validation_alias="MASTER_KEY_ID")
@@ -64,6 +67,16 @@ class Settings(BaseSettings):
         if self.app_env not in {"staging", "production"}:
             return self
 
+        origin = urlsplit(self.frontend_url)
+        if (
+            origin.scheme != "https"
+            or not origin.hostname
+            or origin.username is not None
+            or origin.path not in {"", "/"}
+            or origin.query
+            or origin.fragment
+        ):
+            raise ValueError("FRONTEND_URL must be an HTTPS origin")
         signing_key = self.jwt_secret_key.strip()
         if len(signing_key.encode()) < 32 or len(set(signing_key)) == 1:
             raise ValueError("JWT_SECRET_KEY must be a random secret of at least 32 bytes")
@@ -76,6 +89,8 @@ class Settings(BaseSettings):
             url = make_url(self.database_url)
         except (ArgumentError, ValueError):
             raise ValueError("DATABASE_URL is invalid") from None
+        if url.get_backend_name() != "postgresql":
+            raise ValueError("DATABASE_URL must use PostgreSQL")
         passwords = url.normalized_query.get("password", ())
         if any(
             p.strip().lower() in {"", "sentinel"}

@@ -1,75 +1,19 @@
-# Phase 3 Authentication System
+# Authentication and authorization
 
-## Goal
+Registration creates a user with an Argon2 password hash. Sign-in sets HTTP-only access and refresh cookies. The API uses a JWT for access and records refresh-token state in PostgreSQL.
 
-Build a secure authentication foundation for Sentinel Vault using Argon2 password hashing, JWT access tokens, hashed refresh tokens, refresh-token rotation, protected-route dependencies, and typed API schemas.
+When an eligible request receives a 401, the [Axios interceptor](../../frontend/src/lib/api.ts) shares one refresh request among concurrent callers and retries once. Refresh rotates the token. The API checks the session ID on every authenticated request. Rotation revokes the previous session. Logout revokes the session and clears both cookies.
 
-## What Was Built
+[Role checks](../../backend/app/services/rbac.py) govern privileged operations such as key rotation. Secret lookups also check the owner. A dashboard control being visible or hidden is insufficient to grant or deny access. The [PostgreSQL test](../../backend/tests/test_postgres_workflow.py) exercises both administrator rotation and isolation between users.
 
-- Register endpoint: `POST /api/v1/auth/register`
-- Login endpoint: `POST /api/v1/auth/login`
-- Refresh endpoint: `POST /api/v1/auth/refresh`
-- Logout endpoint: `POST /api/v1/auth/logout`
-- Current user endpoint: `GET /api/v1/auth/me`
-- Argon2 password hashing and verification
-- JWT access token creation and validation
-- Opaque refresh token generation
-- HMAC-SHA256 refresh-token hashing before database storage
-- FastAPI dependency for protected routes
+The demo starts with a simulated identity. Use a local stack to exercise real sessions.
 
-## Authentication Flow
+## Account provisioning
 
-```mermaid
-sequenceDiagram
-    actor User
-    participant API as FastAPI
-    participant Auth as Auth Service
-    participant DB as PostgreSQL
+New registrations receive the developer role. Registration defaults to closed in staging and production. Legacy accounts without a role have no secret permissions. A trusted operator with access to the backend environment can assign a role from the `backend/` directory using the same database settings as the API.
 
-    User->>API: POST /auth/login
-    API->>Auth: Verify email and password
-    Auth->>DB: Load user by email
-    Auth->>Auth: Verify Argon2 password hash
-    Auth->>Auth: Create JWT access token
-    Auth->>Auth: Generate opaque refresh token
-    Auth->>DB: Store hashed refresh token
-    API-->>User: Access token and refresh token
+```text
+python -m app.manage assign-role <user-uuid> <admin|developer|viewer>
 ```
 
-## Security Decisions
-
-- Passwords are hashed with Argon2, not bcrypt or SHA.
-- Refresh tokens are opaque random strings, not JWTs.
-- Refresh tokens are stored as HMAC-SHA256 hashes, never plaintext.
-- Access tokens include `sub`, `type`, `iat`, and `exp` claims.
-- Protected routes validate token type and active user state.
-- Login errors are intentionally generic.
-
-## Production Best Practices
-
-- Use a strong `JWT_SECRET_KEY` from a secret manager in production.
-- Keep access-token TTL short.
-- Rotate refresh tokens on every refresh.
-- Revoke refresh tokens on logout.
-- Do not log passwords, raw tokens, or password hashes.
-- Add rate limiting before public deployment.
-
-## Common Mistakes Avoided
-
-- Storing refresh tokens in plaintext.
-- Returning password hashes in API responses.
-- Trusting frontend-only auth state.
-- Creating long-lived access tokens.
-- Using reversible encryption for passwords.
-
-## Interview Questions
-
-1. Why use Argon2 for password hashing?
-2. Why store refresh tokens hashed?
-3. Why make access tokens short-lived?
-4. What is refresh-token rotation?
-5. Why should authorization be enforced in backend dependencies?
-
-## Resume Bullet
-
-Implemented Sentinel Vault's authentication foundation with Argon2 password hashing, JWT access tokens, HMAC-hashed refresh tokens, refresh-token rotation, logout revocation, protected FastAPI dependencies, and security-focused unit tests.
+Replace the placeholders with the account UUID and one role name. Verify the identity before granting administrator access. Secret value reads and secret writes require successful audit recording.

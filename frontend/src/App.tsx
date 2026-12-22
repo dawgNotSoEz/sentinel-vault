@@ -19,9 +19,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   
   if (isLoading) {
-    return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-cyan-500">Initializing secure connection...</div>;
+    return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-cyan-500">Loading workspace...</div>;
   }
   
+  if (demo && !isAuthenticated) {
+    return <p role="alert" className="p-6">Sample workspace unavailable. <button onClick={() => location.reload()}>Reload demo</button></p>;
+  }
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
 }
 
@@ -50,6 +53,7 @@ function App() {
               <Route path="users" element={<Permission name="users:read"><UserManagementPage /></Permission>} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </React.Suspense>
         </Router>

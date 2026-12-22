@@ -1,32 +1,11 @@
-# React + TypeScript + Vite
+# Sentinel Vault frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Install dependencies with Node.js 24 and `npm ci`. Run `npm run dev` for local development at http://localhost:3000 with the API at http://localhost:8000/api/v1.
 
-Currently, two official plugins are available:
+## Connected build
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run `npm run lint` and `npm run build`. Serve the resulting `dist` directory with an SPA fallback and proxy `/api/v1` to FastAPI. The repository root Compose configuration handles both. Set `VITE_API_URL` at build time only for a trusted alternative API. Never put secrets in Vite environment variables.
 
-## React Compiler
+## Sample workspace
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Set `VITE_DEMO=true` before building to use the in-memory sample adapter and hash routes. For GitHub Pages, run `npm run build -- --base=/sentinel-vault/`. Use fictional values only. The demo simulates operations without authentication or encryption. Reloading resets changes. CSV exports remain on your device.

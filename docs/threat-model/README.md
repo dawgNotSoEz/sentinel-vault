@@ -1,66 +1,14 @@
-# Threat Model
+# Threat model
 
-## Scope
+The local stack protects secret values across accounts and stores encrypted versions in PostgreSQL. The API process is trusted with plaintext and the master key. The [static demo](../../frontend/src/lib/demo.ts) has no security boundary between its sample user and browser data.
 
-This threat model covers Sentinel Vault v1.0 as a self-hosted secret management system with a FastAPI backend, React dashboard, PostgreSQL database, JWT authentication, RBAC authorization, and envelope encryption.
-
-## Assets
-
-| Asset | Sensitivity | Notes |
+| Scenario | Current control | Remaining exposure |
 | --- | --- | --- |
-| User passwords | Critical | Stored only as Argon2 hashes |
-| Access tokens | High | Short-lived JWTs |
-| Refresh tokens | High | Stored hashed and rotated |
-| Secret plaintext | Critical | Only exists briefly in memory |
-| Secret ciphertext | High | Stored in PostgreSQL |
-| DEKs | Critical | Stored encrypted by KEK |
-| KEKs | Critical | Protected by master-key strategy |
-| Audit logs | High | Needed for investigation and compliance |
+| Another user requests an entry by ID | Owner checks on secret operations | Regression tests cover selected routes and roles. |
+| Someone reads a database backup | Encrypted values and wrapped keys | Names, tags and other metadata remain readable. A copy of the master key changes the risk. |
+| A browser session is compromised | HTTP-only cookies and refresh rotation | A script executing in the signed-in application can still make requests. |
+| A value is accidentally revealed | A separate read is required and audited | A person, browser extension or screen recorder can capture the displayed value. |
+| An entry is deleted | Normal queries exclude soft-deleted rows | Historical versions and backups can retain data. |
+| The API host is compromised | Application-level checks and audit events | The host can access keys and plaintext. Database logs are not an independent tamper-proof record. |
 
-## Trust Boundaries
-
-```mermaid
-flowchart LR
-    User[User Browser] -->|HTTPS in production| API[FastAPI Boundary]
-    API -->|DB credentials| DB[(PostgreSQL Boundary)]
-    API -->|Key operations| KMS[Internal KMS Boundary]
-    Admin[Admin Operator] -->|Environment config| Runtime[Runtime Boundary]
-```
-
-## Threats and Mitigations
-
-| Threat | CIA Impact | Mitigation |
-| --- | --- | --- |
-| Brute-force login | Confidentiality | Argon2, generic errors, later rate limits |
-| Token theft | Confidentiality | Short access-token TTL, refresh rotation, revoke on logout |
-| Broken authorization | Confidentiality/Integrity | RBAC dependency per route, permission tests |
-| Secret database leak | Confidentiality | AES-256-GCM envelope encryption |
-| Key compromise | Confidentiality | KEK/DEK separation and key rotation design |
-| Audit log tampering | Integrity | Append-only behavior now, hash chaining later |
-| Accidental secret logging | Confidentiality | Logging policy forbids sensitive fields |
-| Replay or stale token use | Confidentiality | Expiry, token IDs, refresh revocation |
-| SQL injection | Integrity/Confidentiality | SQLAlchemy parameterization |
-| Dependency vulnerability | Integrity | Future CI vulnerability scan |
-
-## Security Assumptions
-
-- Production deployments use HTTPS behind a trusted reverse proxy.
-- `.env` files and master-key material are not committed to Git.
-- Database access is private to the application network.
-- Operators protect production environment variables.
-
-## Explicit Non-Goals for v1.0
-
-- It is not a certified HSM.
-- It is not a replacement for managed AWS/GCP/Azure KMS.
-- It does not provide multi-region disaster recovery in v1.0.
-- It does not support browser extensions or Kubernetes sync until post-v1.
-
-## Security Pitfalls to Avoid During Implementation
-
-- Do not invent custom cryptographic algorithms.
-- Do not reuse AES-GCM nonces with the same key.
-- Do not log plaintext secrets, raw tokens, passwords, KEKs, or DEKs.
-- Do not store refresh tokens in plaintext.
-- Do not return secret values from list endpoints.
-- Do not implement RBAC only in the frontend.
+Use dummy data for evaluation. A deployment review would need to address TLS, key custody, recovery, audit retention, session abuse and host access. See [authentication](../architecture/authentication-system.md) and [key handling](../architecture/cryptography.md).

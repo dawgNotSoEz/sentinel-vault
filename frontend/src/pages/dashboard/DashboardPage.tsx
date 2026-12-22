@@ -6,7 +6,18 @@ import { Card } from "../../components/ui/Card";
 import { CreateSecretModal } from "../../components/secrets/CreateSecretModal";
 import { useCategories, useSecrets, useVersions } from "../../hooks/useSecrets";
 
+import { useAccess } from "../../hooks/useUsers";
+
 export function DashboardPage() {
+  const access = useAccess();
+  if (access.isPending) return <p>Checking vault access...</p>;
+  if (!access.data?.permissions.includes("secrets:read")) {
+    return <p role="alert">{access.isError ? "Could not verify your access." : "Ask your vault operator to assign a role to this account."}</p>;
+  }
+  return <Registry canCreate={access.data.permissions.includes("secrets:create")} />;
+}
+
+function Registry({canCreate}: {canCreate: boolean}) {
   const [page, setPage] = useState(1);
   const [term, setTerm] = useState("");
   const [search, setSearch] = useState("");
@@ -30,7 +41,7 @@ export function DashboardPage() {
         <h1 className="text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
           <ShieldCheck className="text-cyan-400" /> Secret registry
         </h1>
-        <Button onClick={() => setCreating(true)}><Plus size={18} /> New secret</Button>
+        {canCreate && <Button onClick={() => setCreating(true)}><Plus size={18} /> New secret</Button>}
       </header>
       <form className="flex flex-wrap gap-3" onSubmit={e => {
         e.preventDefault();
@@ -55,7 +66,7 @@ export function DashboardPage() {
           <>
             <p role="status" className="p-5 text-slate-400">
               {data.total ? data.total + (data.total === 1 ? " secret" : " secrets")
-                : search || category ? "No matches. Try resetting your filters." : "Create your first secret to get started."}
+                : search || category ? "No matches. Try resetting your filters." : canCreate ? "Create your first secret to get started." : "No secrets to display."}
             </p>
             {data.items.map(secret => (
               <article key={secret.id} className="p-5 grid gap-3 md:grid-cols-3">
@@ -84,7 +95,7 @@ export function DashboardPage() {
           <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
         </nav>
       )}
-      {creating && <CreateSecretModal isOpen onClose={() => setCreating(false)} />}
+      {canCreate && creating && <CreateSecretModal isOpen onClose={() => setCreating(false)} />}
     </div>
   );
 }

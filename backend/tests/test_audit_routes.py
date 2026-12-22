@@ -15,6 +15,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
 from app.services.audit import log_auth_login, log_permission_denied
+from app.services.rbac import list_roles, seed_roles_and_permissions
 
 URL = "/api/v1/audit"
 
@@ -34,6 +35,9 @@ def audit_client():
     other = uuid4()
     app = create_app(Settings(APP_ENV="test"))
     with Session(engine) as db:
+        seed_roles_and_permissions(db)
+        actor.roles = {role.name: role for role in list_roles(db)}
+        actor.role = actor.roles["developer"]
         log_auth_login(db, actor.id)
         log_auth_login(db, other)
         log_permission_denied(db, other, "secret.read", "secret")
@@ -55,7 +59,7 @@ def test_user_scope(audit_client):
 
 def test_admin_filters(audit_client):
     client, actor, other = audit_client
-    actor.role = SimpleNamespace(name="admin")
+    actor.role = actor.roles["admin"]
     assert client.get(URL + "/me").json()["total"] == 1
     params = {"user_id": other, "page_size": 1}
     result = client.get(URL, params=params).json()
@@ -120,3 +124,55 @@ def test_category_ownership(audit_client):
         client.get(URL, params={"resource_type": "secret", "outcome": "success"}).json()["total"]
         == 1
     )
+
+
+@pytest.mark.parametrize("role", ["viewer", None])
+def test_secret_permissions(audit_client, role):
+    client, actor, other = audit_client
+    payload = {"name": "token", "value": "private-value"}
+    key = client.post(SECRETS, json=payload).json()["id"]
+    path = f"{SECRETS}/{key}"
+    actor.role = actor.roles.get(role)
+    assert client.post(SECRETS, json=payload).status_code == 403
+    assert client.post(SECRETS + "/categories", json={"name": "new"}).status_code == 403
+    assert client.put(path, json={"name": "changed"}).status_code == 403
+    assert client.delete(path).status_code == 403
+    for endpoint in (SECRETS, SECRETS + "/categories", path, path + "/value", path + "/versions"):
+        assert client.get(endpoint).status_code == (200 if role else 403)
+
+    # Administrative permissions do not confer ownership.
+    actor.role = actor.roles["admin"]
+    actor.id = other
+    assert client.get(path + "/value").status_code == 403
+    assert client.put(path, json={"name": "changed"}).status_code == 403
+    assert client.delete(path).status_code == 403
+
+
+def test_audit_failure_withholds_value_and_rolls_back_changes(audit_client, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    client, _, _ = audit_client
+    payload = {"name": "demo", "value": "only-in-test"}
+    path = SECRETS + "/" + client.post(SECRETS, json=payload).json()["id"]
+
+    def unavailable(self):
+        raise SQLAlchemyError("test audit outage")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "commit", unavailable)
+        read = client.get(path + "/value")
+        assert read.status_code == 503
+        assert payload["value"] not in read.text
+        assert client.put(path, json={"value": "should-not-persist"}).status_code == 503
+        assert client.delete(path).status_code == 503
+        assert client.post(SECRETS, json={**payload, "name": "second"}).status_code == 503
+    assert client.get(SECRETS).json()["total"] == 1
+    assert client.get(path + "/value").json()["value"] == payload["value"]
+    assert len(client.get(path + "/versions").json()) == 1
+
+
+def test_validation_does_not_echo_credentials(audit_client):
+    client, _, _ = audit_client
+    response = client.post(SECRETS, json={"name": "demo", "value": ["sensitive-example"]})
+    assert response.status_code == 422
+    assert "sensitive-example" not in response.text

@@ -1,18 +1,4 @@
-"""Tests for Phase 8: RBAC — Role Based Access Control.
-
-Coverage:
-  - Permission constants: naming convention, uniqueness
-  - ROLE_PERMISSIONS: all roles defined, admin has all perms
-  - has_permission(): user with no role → no permissions
-  - has_permission(): user with role → grants correct perms
-  - get_user_permissions(): correct set returned
-  - is_admin(): role name comparison
-  - require_permission(): returns a callable
-  - seed_roles_and_permissions: idempotent (tested via logic inspection)
-  - RBAC schemas: RoleResponse, UserAdminView, PermissionResponse
-  - OpenAPI contract: all RBAC routes registered
-  - Key management routes: now use RBAC permission guards
-"""
+"""RBAC — Role Based Access Control."""
 
 from __future__ import annotations
 
@@ -64,7 +50,9 @@ def test_all_permission_constants_are_unique() -> None:
 
 def test_all_permission_constants_have_descriptions() -> None:
     for name, desc in ALL_PERMISSIONS.items():
-        assert isinstance(desc, str) and len(desc) > 0, f"Permission '{name}' has empty description."
+        assert isinstance(desc, str) and len(desc) > 0, (
+            f"Permission '{name}' has empty description."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -213,7 +201,12 @@ def test_role_response_schema_with_permissions() -> None:
     from app.schemas.rbac import PermissionResponse, RoleResponse
 
     perms = [
-        PermissionResponse(id=uuid.uuid4(), name="secrets:read", description="Read secrets", created_at=datetime.now(UTC))
+        PermissionResponse(
+            id=uuid.uuid4(),
+            name="secrets:read",
+            description="Read secrets",
+            created_at=datetime.now(UTC),
+        )
     ]
     role = RoleResponse(
         id=uuid.uuid4(),
@@ -302,6 +295,4 @@ def test_no_role_grants_user_management_except_admin() -> None:
     for role_name, perms in ROLE_PERMISSIONS.items():
         if role_name != "admin":
             overlap = sensitive & perms
-            assert not overlap, (
-                f"Role '{role_name}' has admin-only permissions: {overlap}"
-            )
+            assert not overlap, f"Role '{role_name}' has admin-only permissions: {overlap}"

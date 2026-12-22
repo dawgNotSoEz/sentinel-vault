@@ -22,7 +22,9 @@ export function SettingsPage() {
       </dl>
       {access.isPending && <p>Loading permissions...</p>}
       {access.isError && <p role="alert">Unable to load permissions. <button onClick={() => access.refetch()}>Retry</button></p>}
-      <Button variant="secondary" onClick={logout}>Sign out</Button>
+      {import.meta.env.VITE_DEMO === "true"
+        ? <p>Sample account. Reload to reset this workspace.</p>
+        : <Button variant="secondary" onClick={logout}>Sign out</Button>}
     </section>
   );
 }

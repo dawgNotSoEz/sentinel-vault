@@ -1,18 +1,4 @@
-"""Tests for Phase 5: Key Management System.
-
-These are pure unit/integration tests that run against an in-memory SQLite
-database — no running PostgreSQL or Docker needed.
-
-Coverage:
-  - bootstrap_kek: creates version-1 KEK, is idempotent
-  - decrypt_kek: round-trips KEK key material correctly
-  - generate_dek: creates a DEK encrypted under the active KEK
-  - decrypt_dek: recovers the original raw DEK bytes
-  - rotate_kek: creates new KEK, re-encrypts all DEKs, retires old KEK
-  - _encrypt / _decrypt helpers: wire-format validation
-  - KeyManagementError: raised when no active KEK exists
-  - API routes registered in OpenAPI contract
-"""
+"""Key Management System."""
 
 from __future__ import annotations
 
@@ -146,7 +132,6 @@ def db() -> Session:
 # Adapter helpers: bridge KMS functions to our test models
 # We call the _internal_ helpers directly and build model instances manually.
 # ---------------------------------------------------------------------------
-
 
 
 def _make_kek(db: Session, settings: Settings, version: int = 1) -> _KEKRow:
@@ -305,7 +290,9 @@ def test_kek_rotation_re_encrypts_deks(db: Session, test_settings: Settings) -> 
     dek2, raw_dek2 = _make_dek(db, kek_v1, test_settings)
 
     # Simulate rotation: decrypt all DEKs under old KEK, re-encrypt under new KEK
-    raw_kek_v1 = _decrypt_key_material(kek_v1.encrypted_key_material, test_settings.master_key_bytes)
+    raw_kek_v1 = _decrypt_key_material(
+        kek_v1.encrypted_key_material, test_settings.master_key_bytes
+    )
     raw_kek_v2 = generate_key()
     enc_kek_v2 = _encrypt_key_material(raw_kek_v2, test_settings.master_key_bytes)
 
@@ -362,7 +349,9 @@ def test_multiple_rotations(db: Session, test_settings: Settings) -> None:
     for v in range(2, 5):  # versions 2, 3, 4
         new_raw = generate_key()
         new_enc = _encrypt_key_material(new_raw, test_settings.master_key_bytes)
-        new_kek = _KEKRow(version=v, status="active", encrypted_key_material=new_enc, provider="local")
+        new_kek = _KEKRow(
+            version=v, status="active", encrypted_key_material=new_enc, provider="local"
+        )
         prev_kek.status = "retired"
         db.add_all([prev_kek, new_kek])
         db.commit()
@@ -370,7 +359,9 @@ def test_multiple_rotations(db: Session, test_settings: Settings) -> None:
         prev_kek = new_kek
 
     # The final active KEK must decrypt to the last generated raw
-    recovered = _decrypt_key_material(prev_kek.encrypted_key_material, test_settings.master_key_bytes)
+    recovered = _decrypt_key_material(
+        prev_kek.encrypted_key_material, test_settings.master_key_bytes
+    )
     assert recovered == versions_raw[-1]
 
 

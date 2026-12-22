@@ -1,9 +1,11 @@
 import axios from "axios";
 
+const demo = import.meta.env.VITE_DEMO === "true";
+
 export const api = axios.create({
-  adapter: import.meta.env.VITE_DEMO === "true" ? async config => (await import("./demo")).demoAdapter(config) : axios.defaults.adapter,
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1",
-  withCredentials: true,
+  adapter: demo ? async config => (await import("./demo")).demoAdapter(config) : axios.defaults.adapter,
+  baseURL: demo ? undefined : import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000/api/v1" : "/api/v1"),
+  withCredentials: !demo,
   headers: {
     "Content-Type": "application/json",
   },
@@ -12,7 +14,7 @@ export const api = axios.create({
 // Concurrent requests must share a single refresh because cookies rotate.
 let refresh: Promise<unknown> | undefined;
 
-api.interceptors.response.use(
+if (!demo) api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const request = error.config;

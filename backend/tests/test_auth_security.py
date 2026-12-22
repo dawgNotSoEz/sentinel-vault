@@ -30,7 +30,7 @@ def test_access_token_round_trip() -> None:
     settings = Settings(APP_ENV="test", JWT_SECRET_KEY="unit-test-secret-with-at-least-32-bytes")
     user_id = uuid4()
 
-    token = create_access_token(user_id, settings)
+    token = create_access_token(user_id, settings, uuid4())
     payload = decode_access_token(token, settings)
 
     assert payload["sub"] == str(user_id)

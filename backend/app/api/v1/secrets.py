@@ -1,14 +1,4 @@
-"""Secret Management API routes.
-
-Prefix: /api/v1/secrets
-Tags:   secrets
-
-Security model:
-  - Every endpoint requires authentication (get_current_user).
-  - Users can only see/modify their OWN secrets.
-  - GET /secrets/{id}/value is the ONLY endpoint that returns plaintext.
-    It should always be accompanied by an audit log entry (Phase 7).
-"""
+"""Owner-scoped secret and category operations. Only the value route returns plaintext."""
 
 from __future__ import annotations
 
@@ -17,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, settings_provider
+from app.api.deps import settings_provider
 from app.core.config import Settings
 from app.db.session import get_db
 from app.models.user import User
@@ -36,6 +26,15 @@ from app.services.audit import (
     log_secret_delete,
     log_secret_read,
     log_secret_update,
+)
+from app.services.rbac import (
+    PERM_CATEGORIES_CREATE,
+    PERM_CATEGORIES_READ,
+    PERM_SECRETS_CREATE,
+    PERM_SECRETS_DELETE,
+    PERM_SECRETS_READ,
+    PERM_SECRETS_UPDATE,
+    require_permission,
 )
 from app.services.secrets import (
     SecretError,
@@ -56,21 +55,14 @@ router = APIRouter(prefix="/secrets", tags=["secrets"])
 
 
 def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client:
-        return request.client.host
-    return None
+    return request.client.host if request.client else None
 
 
 def _user_agent(request: Request) -> str | None:
     return request.headers.get("User-Agent")
 
 
-# ---------------------------------------------------------------------------
 # Category endpoints
-# ---------------------------------------------------------------------------
 
 
 @router.post(
@@ -82,7 +74,7 @@ def _user_agent(request: Request) -> str | None:
 def create_category_endpoint(
     payload: CategoryCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_CATEGORIES_CREATE)),
 ) -> CategoryResponse:
     try:
         cat = create_category(db, payload.name, payload.description, current_user)
@@ -98,15 +90,13 @@ def create_category_endpoint(
 )
 def list_categories_endpoint(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_CATEGORIES_READ)),
 ) -> list[CategoryResponse]:
     cats = list_categories(db, current_user)
     return [CategoryResponse.model_validate(c) for c in cats]
 
 
-# ---------------------------------------------------------------------------
 # Secret CRUD endpoints
-# ---------------------------------------------------------------------------
 
 
 @router.post(
@@ -123,7 +113,7 @@ def create_secret_endpoint(
     payload: SecretCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_CREATE)),
     settings: Settings = Depends(settings_provider),
 ) -> SecretSummary:
     try:
@@ -131,7 +121,9 @@ def create_secret_endpoint(
     except SecretError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     meta = get_secret_metadata(db, secret.id, current_user)
-    log_secret_create(db, current_user.id, secret.id, secret.name, ip=_client_ip(request), ua=_user_agent(request))
+    log_secret_create(
+        db, current_user.id, secret.id, secret.name, ip=_client_ip(request), ua=_user_agent(request)
+    )
     return SecretSummary(**meta)
 
 
@@ -147,9 +139,11 @@ def list_secrets_endpoint(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_READ)),
 ) -> SecretListResponse:
-    result = list_secrets(db, current_user, search=search, category_id=category_id, page=page, page_size=page_size)
+    result = list_secrets(
+        db, current_user, search=search, category_id=category_id, page=page, page_size=page_size
+    )
     return SecretListResponse(
         items=[SecretSummary(**item) for item in result["items"]],
         total=result["total"],
@@ -167,7 +161,7 @@ def list_secrets_endpoint(
 def get_secret_endpoint(
     secret_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_READ)),
 ) -> SecretSummary:
     try:
         meta = get_secret_metadata(db, secret_id, current_user)
@@ -184,14 +178,14 @@ def get_secret_endpoint(
     summary="Retrieve the decrypted secret value",
     description=(
         "The ONLY endpoint that returns plaintext. Every call should be "
-        "audit-logged (enforced in Phase 7). Requires ownership."
+        "audit-logged. Requires ownership."
     ),
 )
 def get_secret_value_endpoint(
     secret_id: UUID,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_READ)),
     settings: Settings = Depends(settings_provider),
 ) -> SecretValueResponse:
     try:
@@ -201,9 +195,18 @@ def get_secret_value_endpoint(
     except SecretPermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except SecretError as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
+        ) from exc
     # Audit every plaintext retrieval — this is the most sensitive action in the vault
-    log_secret_read(db, current_user.id, secret_id, data["name"], ip=_client_ip(request), ua=_user_agent(request))
+    log_secret_read(
+        db,
+        current_user.id,
+        secret_id,
+        data["name"],
+        ip=_client_ip(request),
+        ua=_user_agent(request),
+    )
     return SecretValueResponse(**data)
 
 
@@ -221,7 +224,7 @@ def update_secret_endpoint(
     payload: SecretUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_UPDATE)),
     settings: Settings = Depends(settings_provider),
 ) -> SecretSummary:
     try:
@@ -234,8 +237,13 @@ def update_secret_endpoint(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     meta = get_secret_metadata(db, secret.id, current_user)
     log_secret_update(
-        db, current_user.id, secret.id, secret.name, meta["current_version"],
-        ip=_client_ip(request), ua=_user_agent(request),
+        db,
+        current_user.id,
+        secret.id,
+        secret.name,
+        meta["current_version"],
+        ip=_client_ip(request),
+        ua=_user_agent(request),
     )
     return SecretSummary(**meta)
 
@@ -246,14 +254,14 @@ def update_secret_endpoint(
     summary="Soft-delete a secret",
     description=(
         "Marks the secret as deleted. Version history is preserved in the database. "
-        "This operation is reversible by an admin (future feature)."
+        "There is no restore endpoint."
     ),
 )
 def delete_secret_endpoint(
     request: Request,
     secret_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_DELETE)),
 ) -> None:
     try:
         name = delete_secret(db, secret_id, current_user)
@@ -262,7 +270,12 @@ def delete_secret_endpoint(
     except SecretPermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     log_secret_delete(
-        db, current_user.id, secret_id, name, ip=_client_ip(request), ua=_user_agent(request),
+        db,
+        current_user.id,
+        secret_id,
+        name,
+        ip=_client_ip(request),
+        ua=_user_agent(request),
     )
 
 
@@ -275,7 +288,7 @@ def delete_secret_endpoint(
 def list_versions_endpoint(
     secret_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission(PERM_SECRETS_READ)),
 ) -> list[SecretVersionResponse]:
     try:
         versions = list_secret_versions(db, secret_id, current_user)

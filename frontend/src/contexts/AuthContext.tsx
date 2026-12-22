@@ -41,8 +41,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     try {
       await api.post("/auth/logout");
-    } catch (e) {
-      console.error(e);
+    } catch {
+      window.alert("Sign-out could not be confirmed. Your session may still be active. Close the browser or retry before leaving this device.");
     } finally {
       client.clear();
       setUser(null);

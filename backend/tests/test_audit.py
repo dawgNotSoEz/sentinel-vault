@@ -1,14 +1,4 @@
-"""Tests for Phase 7: Audit & Monitoring.
-
-Coverage:
-  - log_event: persists an AuditLog row with correct fields
-  - Event constants: all expected constants are defined
-  - Convenience wrappers: correct action/outcome/resource_type per wrapper
-  - Failed audit write: does not raise (swallowed gracefully)
-  - get_audit_logs: filters by user_id, action, resource_type
-  - OpenAPI contract: audit routes registered
-  - AuditLog schema validation
-"""
+"""Audit & Monitoring."""
 
 from __future__ import annotations
 
@@ -39,10 +29,18 @@ from app.services.audit import (
 
 def test_all_event_constants_are_strings() -> None:
     constants = [
-        EVENT_AUTH_REGISTER, EVENT_AUTH_LOGIN, EVENT_AUTH_LOGIN_FAILED,
-        EVENT_AUTH_LOGOUT, EVENT_AUTH_REFRESH,
-        EVENT_SECRET_CREATE, EVENT_SECRET_READ_VALUE, EVENT_SECRET_UPDATE, EVENT_SECRET_DELETE,
-        EVENT_KEY_KEK_BOOTSTRAPPED, EVENT_KEY_KEK_ROTATED, EVENT_KEY_DEK_GENERATED,
+        EVENT_AUTH_REGISTER,
+        EVENT_AUTH_LOGIN,
+        EVENT_AUTH_LOGIN_FAILED,
+        EVENT_AUTH_LOGOUT,
+        EVENT_AUTH_REFRESH,
+        EVENT_SECRET_CREATE,
+        EVENT_SECRET_READ_VALUE,
+        EVENT_SECRET_UPDATE,
+        EVENT_SECRET_DELETE,
+        EVENT_KEY_KEK_BOOTSTRAPPED,
+        EVENT_KEY_KEK_ROTATED,
+        EVENT_KEY_DEK_GENERATED,
         EVENT_PERMISSION_DENIED,
     ]
     for c in constants:
@@ -53,10 +51,18 @@ def test_all_event_constants_are_strings() -> None:
 def test_event_constants_follow_dot_notation() -> None:
     """All event names must follow <domain>.<action> convention."""
     constants = [
-        EVENT_AUTH_REGISTER, EVENT_AUTH_LOGIN, EVENT_AUTH_LOGIN_FAILED,
-        EVENT_AUTH_LOGOUT, EVENT_AUTH_REFRESH,
-        EVENT_SECRET_CREATE, EVENT_SECRET_READ_VALUE, EVENT_SECRET_UPDATE, EVENT_SECRET_DELETE,
-        EVENT_KEY_KEK_BOOTSTRAPPED, EVENT_KEY_KEK_ROTATED, EVENT_KEY_DEK_GENERATED,
+        EVENT_AUTH_REGISTER,
+        EVENT_AUTH_LOGIN,
+        EVENT_AUTH_LOGIN_FAILED,
+        EVENT_AUTH_LOGOUT,
+        EVENT_AUTH_REFRESH,
+        EVENT_SECRET_CREATE,
+        EVENT_SECRET_READ_VALUE,
+        EVENT_SECRET_UPDATE,
+        EVENT_SECRET_DELETE,
+        EVENT_KEY_KEK_BOOTSTRAPPED,
+        EVENT_KEY_KEK_ROTATED,
+        EVENT_KEY_DEK_GENERATED,
         EVENT_PERMISSION_DENIED,
     ]
     for c in constants:
@@ -178,10 +184,18 @@ def test_log_permission_denied_uses_denied_outcome() -> None:
 def test_event_constants_are_unique() -> None:
     """No two event constants should have the same string value."""
     constants = [
-        EVENT_AUTH_REGISTER, EVENT_AUTH_LOGIN, EVENT_AUTH_LOGIN_FAILED,
-        EVENT_AUTH_LOGOUT, EVENT_AUTH_REFRESH,
-        EVENT_SECRET_CREATE, EVENT_SECRET_READ_VALUE, EVENT_SECRET_UPDATE, EVENT_SECRET_DELETE,
-        EVENT_KEY_KEK_BOOTSTRAPPED, EVENT_KEY_KEK_ROTATED, EVENT_KEY_DEK_GENERATED,
+        EVENT_AUTH_REGISTER,
+        EVENT_AUTH_LOGIN,
+        EVENT_AUTH_LOGIN_FAILED,
+        EVENT_AUTH_LOGOUT,
+        EVENT_AUTH_REFRESH,
+        EVENT_SECRET_CREATE,
+        EVENT_SECRET_READ_VALUE,
+        EVENT_SECRET_UPDATE,
+        EVENT_SECRET_DELETE,
+        EVENT_KEY_KEK_BOOTSTRAPPED,
+        EVENT_KEY_KEK_ROTATED,
+        EVENT_KEY_DEK_GENERATED,
         EVENT_PERMISSION_DENIED,
     ]
     assert len(constants) == len(set(constants)), "Duplicate event constant values found"

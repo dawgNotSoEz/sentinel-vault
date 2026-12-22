@@ -16,7 +16,7 @@ let serial = 100;
 
 function respond(path: string, method: string, params: Record<string,string>, body: Record<string,string>) {
   if (path === "/auth/me") return user;
-  if (path === "/roles/me") return { role:"admin", permissions:["keys:read","users:read","secrets:read","secrets:create"] };
+  if (path === "/roles/me") return { role:"admin", permissions:["keys:read","users:read","secrets:read","secrets:create","secrets:update","secrets:delete"] };
   if (path === "/roles/users/all") return [user, {...user,id:"demo-2",full_name:"Sam Lee",email:"sam@example.org",role_name:"developer"}];
   if (path === "/keys/kek/active") return {version: 2, status:"active",provider:"Sample vault",created_at:date(14)};
   if (path === "/keys/dek") return {total:records.length,items:records.map(r=>({id:r.id,kek_version:2,created_at:r.created_at}))};
@@ -48,14 +48,15 @@ function respond(path: string, method: string, params: Record<string,string>, bo
     log("secret.create",key);
     return {id:key};
   }
-  if (!row) throw Error("Sample unavailable");
+  if (!path.startsWith("/secrets/") || !row) throw Error("Sample unavailable");
   if (kind === "versions") return Array.from({length:row.current_version},(_,i)=>({
     id:id+"-"+i,version:row.current_version-i,created_at:date(i),tags:["demo"]
   }));
   if (kind === "value") { log("secret.read_value",id); return {value:row.value}; }
   if (method === "put") { row.value=body.value; row.current_version++; log("secret.update",id); }
   if (method === "delete") { records.splice(records.indexOf(row),1); log("secret.delete",id); }
-  return {};
+  if (method === "put" || method === "delete") return {};
+  throw Error("Unsupported sample operation");
 }
 
 export const demoAdapter: AxiosAdapter = async config => ({

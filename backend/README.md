@@ -1,6 +1,6 @@
 # Sentinel Vault Backend
 
-FastAPI backend for Sentinel Vault.
+Follow the [setup guide](../README.md) to configure PostgreSQL, environment variables and migrations. See [account provisioning](../docs/architecture/authentication-system.md) before assigning roles.
 
 ## Local Development
 

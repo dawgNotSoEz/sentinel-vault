@@ -1,14 +1,4 @@
-"""Audit Log API routes.
-
-Prefix: /api/v1/audit
-Tags:   audit
-
-Access control:
-  - Admin: can query all logs (any user, any resource)
-  - Regular user: can only query their own audit logs
-
-This endpoint powers the audit dashboard in the frontend (Phase 9).
-"""
+"""Personal audit history and privileged audit filters."""
 
 from __future__ import annotations
 
@@ -18,12 +8,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.audit_log import AuditOutcome
 from app.models.user import User
 from app.schemas.audit import AuditListResponse, AuditLogResponse
 from app.services.audit import get_audit_logs
+from app.services.rbac import (
+    PERM_AUDIT_READ_ALL,
+    PERM_AUDIT_READ_OWN,
+    has_permission,
+    require_permission,
+)
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
@@ -39,7 +34,7 @@ router = APIRouter(prefix="/audit", tags=["audit"])
 )
 def list_audit_logs(
     db: Annotated[Session, Depends(get_db)],
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_permission(PERM_AUDIT_READ_OWN))],
     user_id: UUID | None = None,
     outcome: AuditOutcome | None = None,
     action: str | None = Query(
@@ -52,7 +47,7 @@ def list_audit_logs(
     page_size: int = Query(default=50, ge=1, le=200),
 ) -> AuditListResponse:
     # Determine user_id filter: admins see all, others see only their own
-    is_admin = current_user.role is not None and current_user.role.name == "admin"
+    is_admin = has_permission(current_user, PERM_AUDIT_READ_ALL)
     if not is_admin and user_id not in (None, current_user.id):
         raise HTTPException(status_code=403, detail="Only admins may query another user")
     user_id_filter = user_id if is_admin else current_user.id
@@ -82,7 +77,7 @@ def list_audit_logs(
 )
 def my_audit_logs(
     db: Annotated[Session, Depends(get_db)],
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_permission(PERM_AUDIT_READ_OWN))],
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
 ) -> AuditListResponse:

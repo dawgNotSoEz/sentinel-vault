@@ -28,5 +28,7 @@ Thumbs.db
 *.key
 *.pem
 *.p12
-*.sqlite3
+*.db
+*.db-*
+*.sqlite*
 local-data/

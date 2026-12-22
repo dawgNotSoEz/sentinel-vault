@@ -1,17 +1,4 @@
-"""RBAC API Routes.
-
-Prefix: /api/v1/roles
-Tags:   rbac
-
-Endpoints:
-  GET  /roles                       — list all roles with permissions (admin)
-  GET  /roles/{role_name}           — single role detail (admin)
-  GET  /roles/me                    — current user's role + permissions
-  POST /roles/seed                  — seed built-in roles (admin, first-run)
-  GET  /users                       — list all users (admin)
-  POST /users/{user_id}/role        — assign role to user (admin)
-  POST /users/{user_id}/deactivate  — deactivate user (admin)
-"""
+"""Role discovery and privileged account administration."""
 
 from __future__ import annotations
 
@@ -43,9 +30,7 @@ from app.services.rbac import (
 router = APIRouter(prefix="/roles", tags=["rbac"])
 
 
-# ---------------------------------------------------------------------------
 # Current user's own role
-# ---------------------------------------------------------------------------
 
 
 @router.get(
@@ -60,9 +45,7 @@ def my_role(current_user: User = Depends(get_current_user)) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
 # Role management (admin only)
-# ---------------------------------------------------------------------------
 
 
 @router.post(
@@ -111,13 +94,13 @@ def get_role(
 ) -> RoleResponse:
     role = get_role_by_name(db, role_name)
     if role is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Role '{role_name}' not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Role '{role_name}' not found."
+        )
     return RoleResponse.model_validate(role)
 
 
-# ---------------------------------------------------------------------------
 # User management (admin only)
-# ---------------------------------------------------------------------------
 
 
 @router.get(
@@ -144,13 +127,15 @@ def assign_role(
     user_id: UUID,
     payload: UserRoleAssign,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission(PERM_USERS_ASSIGN_ROLE)),
+    actor: User = Depends(require_permission(PERM_USERS_ASSIGN_ROLE)),
 ) -> UserAdminView:
     user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} not found."
+        )
     try:
-        updated = assign_role_to_user(db, user, payload.role_name)
+        updated = assign_role_to_user(db, user, payload.role_name, actor=actor)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return UserAdminView.from_user(updated)

@@ -1,23 +1,4 @@
-"""Audit Logging Service — immutable event trail.
-
-Every security-relevant action in Sentinel Vault produces an AuditLog row.
-The log is append-only by design: rows are never updated or deleted.
-
-Tracked events:
-  - auth.login, auth.logout, auth.register, auth.login_failed, auth.refresh
-  - secret.read_value, secret.create, secret.update, secret.delete
-  - key.kek_rotated, key.kek_bootstrapped, key.dek_generated
-  - permission.denied
-
-Design decisions:
-  - Audit logs are written in a SEPARATE db.commit() after the main operation.
-    This means a failed audit write does NOT roll back the primary action.
-    In production you'd use an outbox pattern or a dedicated audit store —
-    but for v1 this is the right pragmatic trade-off.
-  - IP and user-agent are passed from the HTTP request layer.
-  - resource_id is stored as a UUID string so it works across all resource types.
-  - metadata_json stores any extra context (e.g., secret name, version number).
-"""
+"""Persist audit events without recording passwords or decrypted secret values."""
 
 from __future__ import annotations
 
@@ -25,6 +6,7 @@ import logging
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.audit_log import AuditLog, AuditOutcome
@@ -63,6 +45,10 @@ EVENT_PERMISSION_DENIED = "permission.denied"
 # ---------------------------------------------------------------------------
 
 
+class AuditUnavailable(RuntimeError):
+    """The caller must withhold the result when the event cannot be saved."""
+
+
 def log_event(
     db: Session,
     *,
@@ -75,43 +61,24 @@ def log_event(
     user_agent: str | None = None,
     metadata: dict | None = None,
 ) -> AuditLog:
-    """Persist a single immutable audit log entry.
-
-    This function commits immediately so the log entry is durable even if
-    the caller's transaction is later rolled back.
-
-    Args:
-        db: Active SQLAlchemy session.
-        action: Event name constant (e.g. EVENT_SECRET_READ_VALUE).
-        outcome: success, failure, or denied.
-        resource_type: e.g. "secret", "kek", "user".
-        user_id: Actor's UUID (None for unauthenticated events like failed logins).
-        resource_id: Affected resource UUID or string identifier.
-        ip_address: Client IP (IPv4 or IPv6).
-        user_agent: HTTP User-Agent header.
-        metadata: Arbitrary extra context (stored as JSONB).
-
-    Returns:
-        The persisted AuditLog row.
-    """
+    """Commit the event and any pending vault operation together."""
     entry = AuditLog(
         user_id=user_id,
         action=action,
         outcome=outcome,
         resource_type=resource_type,
         resource_id=UUID(str(resource_id)) if resource_id is not None else None,
-        ip_address=ip_address,
-        user_agent=user_agent,
+        ip_address=ip_address[:45] if ip_address else None,
+        user_agent=user_agent[:500] if user_agent else None,
         metadata_json=metadata or {},
     )
     db.add(entry)
     try:
         db.commit()
-        db.refresh(entry)
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
-        logger.exception("Failed to write audit log entry for action=%s", action)
-        # Do NOT re-raise — a failed audit write must not break the main flow.
+        logger.error("Audit commit failed for %s", action)
+        raise AuditUnavailable from None
 
     logger.debug(
         "AUDIT %s action=%s resource=%s/%s outcome=%s",

@@ -1,30 +1,7 @@
-"""Secret Management Service — CRUD + envelope encryption.
-
-Every secret value is encrypted with a fresh DEK before it's stored.
-The plaintext never appears in the database — only the ciphertext, nonce,
-and auth tag are persisted alongside the DEK reference.
-
-Read path:
-    SecretVersion.dek_id → DataEncryptionKey → KEK → Master Key
-    → raw DEK → AES-256-GCM decrypt(ciphertext, nonce, auth_tag)
-    → plaintext
-
-Write path:
-    plaintext → AES-256-GCM encrypt with fresh DEK
-    → store ciphertext + nonce + auth_tag + dek_id in SecretVersion
-
-Versioning:
-    Each update creates a NEW SecretVersion with an incremented version
-    number. Old versions are preserved for audit / rollback.
-
-Soft delete:
-    Deleting a secret sets Secret.deleted_at — versions are preserved.
-    Listing queries filter out deleted secrets by default.
-"""
+"""Versioned secret storage. The route commits writes with their audit events."""
 
 from __future__ import annotations
 
-import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -43,9 +20,8 @@ from app.services.key_management import (
     bootstrap_kek,
     decrypt_dek,
     generate_dek,
+    lock_keyring,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class SecretError(ValueError):
@@ -60,9 +36,7 @@ class SecretPermissionError(SecretError):
     """Raised when a user lacks permission to access a secret."""
 
 
-# ---------------------------------------------------------------------------
 # Internal crypto helpers
-# ---------------------------------------------------------------------------
 
 
 def _encrypt_value(plaintext: str, raw_dek: bytes) -> tuple[bytes, bytes, bytes]:
@@ -94,9 +68,7 @@ def _ensure_kek_exists(db: Session, settings: Settings) -> None:
         raise SecretError(f"Key management not ready: {exc}") from exc
 
 
-# ---------------------------------------------------------------------------
 # Category operations
-# ---------------------------------------------------------------------------
 
 
 def create_category(db: Session, name: str, description: str, user: User) -> Category:
@@ -119,24 +91,22 @@ def create_category(db: Session, name: str, description: str, user: User) -> Cat
 def list_categories(db: Session, user: User) -> list[Category]:
     return list(
         db.scalars(
-            select(Category)
-            .where(Category.created_by == user.id)
-            .order_by(Category.name.asc())
+            select(Category).where(Category.created_by == user.id).order_by(Category.name.asc())
         )
     )
 
 
-# ---------------------------------------------------------------------------
 # Secret helpers
-# ---------------------------------------------------------------------------
 
 
-def _get_active_secret(db: Session, secret_id: UUID, user_id: UUID) -> Secret:
+def _get_active_secret(
+    db: Session, secret_id: UUID, user_id: UUID, *, for_update: bool = False
+) -> Secret:
     """Load a non-deleted secret that belongs to the given user.
 
     Raises SecretNotFoundError if missing, deleted, or owned by someone else.
     """
-    secret = db.get(Secret, secret_id)
+    secret = db.get(Secret, secret_id, with_for_update=for_update)
     if secret is None or secret.deleted_at is not None:
         raise SecretNotFoundError(f"Secret {secret_id} not found.")
     if str(secret.created_by) != str(user_id):
@@ -157,9 +127,7 @@ def _latest_version(db: Session, secret: Secret) -> SecretVersion:
     return sv
 
 
-# ---------------------------------------------------------------------------
 # Core CRUD
-# ---------------------------------------------------------------------------
 
 
 def create_secret(
@@ -211,18 +179,15 @@ def create_secret(
         metadata_json={"tags": payload.tags},
     )
     db.add(version)
-    db.commit()
-    db.refresh(secret)
+    db.flush()
 
-    logger.info(
-        "Secret created: id=%s name=%r user=%s", secret.id, secret.name, user.id
-    )
     return secret
 
 
 def get_secret_metadata(db: Session, secret_id: UUID, user: User) -> dict:
     """Return metadata for a secret (no decrypted value)."""
     secret = _get_active_secret(db, secret_id, user.id)
+    lock_keyring(db, exclusive=False)
     sv = _latest_version(db, secret)
     return {
         "id": secret.id,
@@ -249,6 +214,7 @@ def get_secret_value(
     paired with an audit log entry by the caller.
     """
     secret = _get_active_secret(db, secret_id, user.id)
+    lock_keyring(db, exclusive=False)
     sv = _latest_version(db, secret)
 
     dek = db.get(DataEncryptionKey, sv.dek_id)
@@ -282,7 +248,8 @@ def update_secret(
     re-encrypted under a new DEK (re-key without exposing plaintext).
     If `value` IS provided, the new plaintext is encrypted fresh.
     """
-    secret = _get_active_secret(db, secret_id, user.id)
+    secret = _get_active_secret(db, secret_id, user.id, for_update=True)
+    lock_keyring(db, exclusive=False)
     sv = _latest_version(db, secret)
 
     if payload.category_id is not None:
@@ -328,15 +295,8 @@ def update_secret(
         metadata_json={"tags": new_tags},
     )
     db.add(new_version)
-    db.commit()
-    db.refresh(secret)
+    db.flush()
 
-    logger.info(
-        "Secret updated: id=%s version=%d user=%s",
-        secret.id,
-        new_version.version,
-        user.id,
-    )
     return secret
 
 
@@ -346,12 +306,11 @@ def delete_secret(db: Session, secret_id: UUID, user: User) -> str:
     Versions are preserved in the database for audit purposes.
     Hard deletion is an admin-only future operation.
     """
-    secret = _get_active_secret(db, secret_id, user.id)
+    secret = _get_active_secret(db, secret_id, user.id, for_update=True)
     name = secret.name
     secret.deleted_at = datetime.now(UTC)
     db.add(secret)
-    db.commit()
-    logger.info("Secret soft-deleted: id=%s user=%s", secret_id, user.id)
+    db.flush()
     return name
 
 
@@ -370,10 +329,7 @@ def list_secrets(
       - Filtering by category
       - Pagination
     """
-    query = (
-        select(Secret)
-        .where(Secret.created_by == user.id, Secret.deleted_at.is_(None))
-    )
+    query = select(Secret).where(Secret.created_by == user.id, Secret.deleted_at.is_(None))
 
     if search:
         term = f"%{search.lower()}%"
@@ -408,17 +364,19 @@ def list_secrets(
     )
     items = []
     for s, version, metadata in db.execute(page_query):
-        items.append({
-            "id": s.id,
-            "name": s.name,
-            "description": s.description,
-            "category_id": s.category_id,
-            "created_by": s.created_by,
-            "current_version": version or 0,
-            "tags": (metadata or {}).get("tags", []),
-            "created_at": s.created_at,
-            "updated_at": s.updated_at,
-        })
+        items.append(
+            {
+                "id": s.id,
+                "name": s.name,
+                "description": s.description,
+                "category_id": s.category_id,
+                "created_by": s.created_by,
+                "current_version": version or 0,
+                "tags": (metadata or {}).get("tags", []),
+                "created_at": s.created_at,
+                "updated_at": s.updated_at,
+            }
+        )
 
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 

@@ -1,70 +1,28 @@
-# API List
+# API guide
 
-Base path: `/api/v1`
+Use `/api/v1` as the prefix for these routes. Open [Swagger UI](http://localhost:8000/docs) when running FastAPI directly for request bodies, status codes and response schemas. The [browser demo](../../frontend/src/lib/demo.ts) simulates selected requests in memory.
 
-## System
+| Task | Method and path |
+| --- | --- |
+| Check service status | GET /health |
+| Register and sign in | POST /auth/register, POST /auth/login |
+| Inspect, renew or end a session | GET /auth/me, POST /auth/refresh, POST /auth/logout |
+| Create or list categories | POST or GET /secrets/categories |
+| Create or list secrets | POST or GET /secrets |
+| Inspect metadata, update or soft-delete | GET, PUT or DELETE /secrets/{secret_id} |
+| Read the current value | GET /secrets/{secret_id}/value |
+| List version metadata | GET /secrets/{secret_id}/versions |
+| Read personal or broader audit records | GET /audit/me, GET /audit |
+| Inspect roles | GET /roles/me, GET /roles, GET /roles/{role_name} |
+| Manage users | GET /roles/users/all, POST /roles/users/{user_id}/role or /deactivate |
+| Initialize roles | POST /roles/seed |
+| Inspect key metadata | GET /keys/kek, /keys/kek/active, /keys/dek or /keys/dek/{dek_id} |
+| Initialize or rotate wrapping keys | POST /keys/kek/bootstrap or /keys/kek/rotate |
 
-| Method | Endpoint | Auth | Purpose |
-| --- | --- | --- | --- |
-| GET | `/health` | No | Service health check |
+## Try a secret lifecycle
 
-## Authentication
+Sign in and keep the session cookies between requests. Create a category with a name and use its returned UUID as `category_id` when posting a secret with `name` and a dummy `value`. Omit the category for an uncategorized entry.
 
-| Method | Endpoint | Auth | Purpose |
-| --- | --- | --- | --- |
-| POST | `/auth/register` | No | Create user account |
-| POST | `/auth/login` | No | Issue access and refresh tokens |
-| POST | `/auth/refresh` | Refresh token | Rotate refresh token and issue new access token |
-| POST | `/auth/logout` | Yes | Revoke current refresh token |
-| GET | `/auth/me` | Yes | Return current user profile |
+Filter the list with `search`, `category_id`, `page` and `page_size`. PUT a different dummy value and compare the version list before and after. Only request the value when you intend to see plaintext. Avoid logging the response.
 
-## Secrets
-
-| Method | Endpoint | Auth | Permission | Purpose |
-| --- | --- | --- | --- | --- |
-| POST | `/secrets` | Yes | `secret:create` | Create encrypted secret |
-| GET | `/secrets` | Yes | `secret:list` | List/search secret metadata |
-| GET | `/secrets/{secret_id}` | Yes | `secret:read` | Decrypt and read secret |
-| PATCH | `/secrets/{secret_id}` | Yes | `secret:update` | Update metadata |
-| POST | `/secrets/{secret_id}/versions` | Yes | `secret:update` | Add new encrypted value version |
-| DELETE | `/secrets/{secret_id}` | Yes | `secret:delete` | Soft delete secret |
-
-## Categories and Tags
-
-| Method | Endpoint | Auth | Permission | Purpose |
-| --- | --- | --- | --- | --- |
-| POST | `/categories` | Yes | `category:create` | Create category |
-| GET | `/categories` | Yes | `category:list` | List categories |
-| PATCH | `/categories/{category_id}` | Yes | `category:update` | Update category |
-| DELETE | `/categories/{category_id}` | Yes | `category:delete` | Delete category if unused |
-
-## Keys
-
-| Method | Endpoint | Auth | Permission | Purpose |
-| --- | --- | --- | --- | --- |
-| GET | `/keys/keks` | Yes | `key:list` | List KEK metadata only |
-| POST | `/keys/keks` | Yes | `key:create` | Generate new KEK |
-| POST | `/keys/keks/rotate` | Yes | `key:rotate` | Rotate active KEK |
-| GET | `/keys/deks` | Yes | `key:list` | List DEK metadata only |
-
-## Audit
-
-| Method | Endpoint | Auth | Permission | Purpose |
-| --- | --- | --- | --- | --- |
-| GET | `/audit/events` | Yes | `audit:read` | Query audit log |
-| GET | `/audit/events/{event_id}` | Yes | `audit:read` | Read specific audit event |
-
-## RBAC
-
-| Method | Endpoint | Auth | Permission | Purpose |
-| --- | --- | --- | --- | --- |
-| GET | `/roles` | Yes | `role:list` | List roles |
-| GET | `/permissions` | Yes | `role:list` | List permissions |
-| PATCH | `/users/{user_id}/role` | Yes | `role:assign` | Assign role to user |
-
-## Response Rules
-
-- Never return password hashes.
-- Never return raw KEK or DEK material.
-- Secret value is returned only from explicit read endpoints.
-- Audit events must not include secret plaintext.
+Administrative operations require appropriate access. See the [route handlers](../../backend/app/api/v1) for individual checks.

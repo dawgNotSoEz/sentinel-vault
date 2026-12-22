@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import settings_provider
 from app.core.config import Settings
 from app.db.session import get_db
+from app.models.audit_log import AuditOutcome
 from app.models.key import DataEncryptionKey, KeyEncryptionKey
 from app.models.user import User
 from app.schemas.keys import (
@@ -25,11 +26,12 @@ from app.schemas.keys import (
     KEKResponse,
     RotateKEKResponse,
 )
-from app.services.audit import log_kek_rotated
+from app.services.audit import EVENT_KEY_KEK_BOOTSTRAPPED, log_event, log_kek_rotated
 from app.services.key_management import (
     KeyManagementError,
     bootstrap_kek,
     get_active_kek,
+    lock_keyring,
     rotate_kek,
 )
 from app.services.rbac import (
@@ -98,12 +100,22 @@ def get_active_kek_info(
 def bootstrap_kek_endpoint(
     db: Session = Depends(get_db),
     settings: Settings = Depends(settings_provider),
-    _: User = Depends(require_permission(PERM_KEYS_BOOTSTRAP)),
+    actor: User = Depends(require_permission(PERM_KEYS_BOOTSTRAP)),
 ) -> KEKResponse:
     try:
         kek = bootstrap_kek(db, settings)
+        log_event(
+            db,
+            action=EVENT_KEY_KEK_BOOTSTRAPPED,
+            outcome=AuditOutcome.SUCCESS,
+            resource_type="kek",
+            resource_id=kek.id,
+            user_id=actor.id,
+        )
     except KeyManagementError as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
+        ) from exc
     return KEKResponse.model_validate(kek)
 
 
@@ -121,21 +133,21 @@ def rotate_kek_endpoint(
     settings: Settings = Depends(settings_provider),
     actor: User = Depends(require_permission(PERM_KEYS_ROTATE)),
 ) -> RotateKEKResponse:
-    # Count DEKs before rotation so we can report how many were re-encrypted
+    lock_keyring(db, exclusive=True)
     old_kek = get_active_kek(db)
     if old_kek is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No active KEK to rotate.",
         )
-    dek_count = db.scalar(
-        select(func.count()).where(DataEncryptionKey.kek_id == old_kek.id)
-    ) or 0
+    dek_count = db.scalar(select(func.count()).where(DataEncryptionKey.kek_id == old_kek.id)) or 0
 
     try:
         new_kek = rotate_kek(db, settings)
     except KeyManagementError as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
+        ) from exc
 
     log_kek_rotated(db, actor.id, new_kek.version, dek_count)
     return RotateKEKResponse(
@@ -159,9 +171,7 @@ def list_deks(
     db: Session = Depends(get_db),
     _: User = Depends(require_permission(PERM_KEYS_READ)),
 ) -> DEKListResponse:
-    rows = list(
-        db.scalars(select(DataEncryptionKey).order_by(DataEncryptionKey.created_at.desc()))
-    )
+    rows = list(db.scalars(select(DataEncryptionKey).order_by(DataEncryptionKey.created_at.desc())))
     return DEKListResponse(
         items=[DEKResponse.model_validate(r) for r in rows],
         total=len(rows),

@@ -58,6 +58,7 @@ function SecretForm({ onClose }: Pick<CreateSecretModalProps, "onClose">) {
           : "Could not confirm secret creation. Check your vault before retrying.");
       }
     } finally {
+      setValue("");
       setPending(false);
     }
   };
@@ -75,7 +76,7 @@ function SecretForm({ onClose }: Pick<CreateSecretModalProps, "onClose">) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form autoComplete="off" onSubmit={handleSubmit}>
           <fieldset disabled={isPending} className="p-6 space-y-4">
           {error && (
             <div role="alert" className="p-3 rounded-md bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm">
@@ -97,11 +98,11 @@ function SecretForm({ onClose }: Pick<CreateSecretModalProps, "onClose">) {
 
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-300 block" htmlFor="secret-value">Secret Value</label>
-            <Input id="secret-value" autoComplete="new-password"
+            <Input id="secret-value" autoComplete={import.meta.env.VITE_DEMO === "true" ? "off" : "new-password"}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              type="password"
-              placeholder="Super secret value..."
+              type={import.meta.env.VITE_DEMO === "true" ? "text" : "password"} spellCheck={false}
+              placeholder="Enter a value"
               required
               className="bg-slate-950 border-slate-800 text-white placeholder-slate-600 focus:border-cyan-500/50 focus:ring-cyan-500/20"
             />
@@ -143,7 +144,7 @@ function SecretForm({ onClose }: Pick<CreateSecretModalProps, "onClose">) {
               Cancel
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Encrypting..." : "Create Secret"}
+              {isPending ? "Saving..." : "Create Secret"}
             </Button>
           </div>
           </fieldset>
