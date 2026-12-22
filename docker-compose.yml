@@ -15,6 +15,7 @@ services:
       retries: 12
 
   backend:
+    image: sentinel-vault-backend:local
     build: ./backend
     restart: unless-stopped
     environment:
@@ -39,6 +40,7 @@ services:
       start_period: 20s
 
   frontend:
+    image: sentinel-vault-frontend:local
     build: ./frontend
     restart: unless-stopped
     ports:

@@ -9,6 +9,10 @@ Sentinel Vault is a work in progress for storing and versioning application secr
 - The API returns metadata for listings and history. Reading a value requires a separate authorized request. The API also supports updates and deletion.
 - The service encrypts secret values with AES-256-GCM. A wrapping key protects the data keys. An administrator can rotate the wrapping key and inspect audit events.
 
+## Use the verified container bundle
+
+Open the [Actions runs](https://github.com/dawgNotSoEz/sentinel-vault/actions/workflows/ci.yml) and select a successful main branch push. Download and extract `sentinel-vault-linux-amd64` from Artifacts within 14 days. In the extracted folder, run `docker load -i images.tar.gz`. Copy `env.example` to `.env` and generate the three values described below. Start the stack with `docker compose up --no-build -d` and open [the dashboard](http://localhost:3000). The bundle contains Linux AMD64 images and an empty configuration template.
+
 ## Run locally with Docker Compose
 
 From the repository root, copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD`, `JWT_SECRET_KEY` and `MASTER_KEY_HEX` to **three independent values**. Run this command once per value with Python 3, or generate each as 32 random bytes encoded in hexadecimal using a password manager.

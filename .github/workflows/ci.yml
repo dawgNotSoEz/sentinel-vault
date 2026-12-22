@@ -113,3 +113,20 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:3000/ | grep -q 'id="root"'
           curl -fsS http://127.0.0.1:3000/api/v1/health | jq -e '.status == "ok"'
+      - name: Package verified Linux images
+        if: github.event_name == 'push'
+        run: |
+          mkdir bundle
+          docker image save sentinel-vault-frontend:local sentinel-vault-backend:local postgres:17-alpine | gzip -1 > bundle/images.tar.gz
+          cp README.md docker-compose.yml bundle/
+          cp .env.example bundle/env.example
+          echo "$GITHUB_SHA" > bundle/commit.txt
+          cd bundle
+          sha256sum images.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: sentinel-vault-linux-amd64
+          path: bundle/
+          compression-level: 0
+          retention-days: 14
